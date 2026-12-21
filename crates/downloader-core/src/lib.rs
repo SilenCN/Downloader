@@ -19,7 +19,7 @@ use application::{AppSettings, DownloadConfig, DownloadService, SettingsStore};
 use infrastructure::CoreError;
 use domain::TaskSnapshot;
 use infrastructure::{
-    build_chrome_router, JsonTaskRepository, RateLimiter, ReqwestClient, TokioFileWriter,
+    build_extension_router, JsonTaskRepository, RateLimiter, ReqwestClient, TokioFileWriter,
     WatchTaskControl,
 };
 use axum::Router;
@@ -106,9 +106,9 @@ impl AppFacade {
         Arc::clone(&self.service)
     }
 
-    /// 构建 Chrome 扩展使用的本地 HTTP Router
-    pub fn chrome_router(&self) -> Router {
-        build_chrome_router(Arc::clone(&self.service))
+    /// 构建浏览器扩展使用的本地 HTTP Router
+    pub fn extension_router(&self) -> Router {
+        build_extension_router(Arc::clone(&self.service))
     }
 
     /// 应用启动时恢复被中断的任务，返回恢复数量。

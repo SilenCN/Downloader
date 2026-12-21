@@ -1,3 +1,3 @@
-pub mod chrome;
+pub mod extension;
 
-pub use chrome::build_chrome_router;
+pub use extension::build_extension_router;

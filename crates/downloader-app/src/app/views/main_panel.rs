@@ -308,7 +308,7 @@ impl DownloaderApp {
                 (
                     "↓",
                     "还没有下载任务",
-                    "点击下方按钮新建任务，或安装 Chrome 插件自动接管浏览器下载",
+                    "点击下方按钮新建任务，或安装浏览器扩展自动接管下载（Chrome / Edge / Firefox）",
                 )
             };
             let (rect, _) = ui.allocate_exact_size(egui::vec2(76.0, 76.0), Sense::hover());

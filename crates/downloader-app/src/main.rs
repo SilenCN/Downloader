@@ -3,7 +3,7 @@
 //! 启动流程：
 //! 1. 创建持久 tokio 运行时（驱动后台下载与本地 HTTP 服务）
 //! 2. 组装 AppFacade（领域 + 应用 + 基础设施）
-//! 3. 启动本地 HTTP 服务（供 Chrome 插件提交任务）
+//! 3. 启动本地 HTTP 服务（供浏览器扩展提交任务）
 //! 4. 启动 egui 原生窗口
 
 mod app;
@@ -55,8 +55,8 @@ fn main() -> eframe::Result<()> {
         println!("[Downloader] 已恢复 {} 个中断任务，从断点继续下载", resumed);
     }
 
-    // 5. 启动本地 HTTP 服务（Chrome 插件接入）
-    let router = facade.chrome_router();
+    // 5. 启动本地 HTTP 服务（浏览器扩展接入）
+    let router = facade.extension_router();
     let addr = format!("127.0.0.1:{}", SERVER_PORT);
     handle.spawn(async move {
         match tokio::net::TcpListener::bind(&addr).await {

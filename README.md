@@ -1,6 +1,6 @@
 # Downloader · 多线程下载管理器
 
-一个采用**分层架构**设计的原生多线程下载工具，参考 IDM 的核心体验，使用 Rust 开发，界面基于 egui（纯原生渲染，非 Web 套壳）。支持 Chrome 插件接管浏览器下载。
+一个采用**分层架构**设计的原生多线程下载工具，参考 IDM 的核心体验，使用 Rust 开发，界面基于 egui（纯原生渲染，非 Web 套壳）。内置浏览器扩展，支持 Chromium 系与 Firefox 接管浏览器下载。
 
 ## 特性
 
@@ -14,7 +14,7 @@
 - 🧭 **代理 / 自定义请求头**：支持 HTTP / SOCKS5 代理、User-Agent、Referer
 - 🗂 **批量操作与回收站**：多选后批量暂停 / 继续 / 移入回收站；回收站支持恢复与永久删除
 - 🔎 **搜索与分类筛选**：按全部 / 下载中 / 已完成 / 已暂停 / 失败 / 回收站筛选，支持关键词搜索
-- 🧩 **Chrome 插件接管**：浏览器中点击下载，自动转发到本工具
+- 🧩 **多浏览器扩展接管**：提供 Chromium 系（Chrome / Edge / Brave / Opera / Vivaldi / Arc / 360 / QQ 等）与 Firefox 两套扩展；自动接管下载、支持右键下载链接与媒体，离线时保留浏览器原生下载
 - 💾 **任务持久化**：任务列表与设置本地保存，重启后恢复
 - 🌍 **全平台**：支持 Windows / macOS / Linux 的 x86_64 与 ARM64
 
@@ -50,7 +50,7 @@
 | 回收站（恢复 / 永久删除） | ❌（IDM 为确认删除） | ✅ 移入回收站、恢复、永久删除、清空 |
 | 完成提示音 | ✅ | ✅ |
 | 统计与速度曲线 | ✅ | ✅ 任务统计卡片 + 实时速度曲线 |
-| 浏览器接管 | ✅ 浏览器扩展 | ✅ Chrome MV3 扩展 |
+| 浏览器接管 | ✅ 浏览器扩展 | ✅ Chromium 系 + Firefox 扩展，自动接管与右键下载 |
 | 文件夹抓取 / 站点抓取 | ✅ | ❌ 暂未实现 |
 | 视频嗅探 | ✅ | ❌ 暂未实现 |
 | 分段计划（按时间自动下载） | ✅ | ❌ 仅支持任务级定时 |
@@ -121,7 +121,13 @@ Downloader/
 │           │   └── views/        # 视图渲染（侧边栏/工具栏/主面板/任务卡片/弹窗/组件）
 │           ├── bridge.rs         # 事件桥接（EventSink -> channel）
 │           └── theme.rs          # 主题、配色与格式化工具
-├── chrome-extension/             # Chrome 扩展（MV3）
+├── browser-extension/            # 浏览器扩展源码与构建脚本
+│   ├── src/                      # 共享的 background / popup 源码
+│   ├── manifest.chromium.json    # Chromium 系 manifest（MV3）
+│   ├── manifest.firefox.json     # Firefox manifest（MV3）
+│   └── build.py                  # 生成两套扩展目录与 zip 包
+├── chrome-extension/             # 构建产物：Chromium 系扩展（可直接加载）
+├── firefox-extension/            # 构建产物：Firefox 扩展（可直接加载）
 ├── .github/workflows/release.yml # 6 平台自动构建
 └── README.md
 ```
@@ -177,15 +183,46 @@ rustup target add aarch64-pc-windows-msvc
 cargo build --release -p downloader-app --target <TARGET>
 ```
 
-## Chrome 插件安装
+## 浏览器扩展安装
 
-1. 打开 `chrome://extensions`
+同一份扩展源码可构建为两套产物，覆盖主流浏览器：
+
+| 浏览器 | 加载目录 | 安装方式 |
+|--------|----------|----------|
+| Chrome / Edge / Brave / Opera / Vivaldi / Arc / 360 / QQ 等 Chromium 系 | `chrome-extension/` | 扩展管理页开启开发者模式 →「加载已解压的扩展程序」 |
+| Firefox 115+ | `firefox-extension/` | `about:debugging#/runtime/this-firefox` →「临时载入附加组件」选择 `manifest.json` |
+
+### Chromium 系浏览器（Chrome / Edge / Brave / Opera / Vivaldi ...）
+
+1. 打开扩展管理页（Chrome：`chrome://extensions`，Edge：`edge://extensions`，Brave：`brave://extensions`，Opera：`opera://extensions`，Vivaldi：`vivaldi://extensions`）
 2. 开启「开发者模式」
-3. 点击「加载已解压的扩展程序」，选择 `chrome-extension/` 目录
-4. 确保下载管理器正在运行（本地服务监听 `127.0.0.1:16888`）
-5. 在浏览器中点击任意下载链接，下载将自动接管到本工具
+3. 点击「加载已解压的扩展程序」，选择项目中的 `chrome-extension/` 目录
+4. 确保桌面端 Downloader 正在运行（本地服务监听 `127.0.0.1:16888`）
+5. 点击浏览器中的下载链接，或右键链接 / 图片 / 视频 →「使用 Downloader 下载」
 
-插件工作原理：通过 `chrome.downloads.onCreated` 监听下载事件，取消浏览器原生下载，并通过本地 HTTP API 将 URL 提交给下载管理器。
+### Firefox
+
+1. 打开 `about:debugging#/runtime/this-firefox`
+2. 点击「临时载入附加组件」，选择 `firefox-extension/manifest.json`
+3. 临时载入的扩展在 Firefox 重启后失效；如需长期使用，可通过 AMO 签名，或在 Firefox Developer Edition / Nightly 中关闭签名校验（`about:config` → `xpinstall.signatures.required = false`）后安装
+
+### 扩展功能与工作原理
+
+- **自动接管下载**：监听 `downloads.onCreated`，先把任务提交到本地服务，成功后再取消浏览器原生下载；离线或提交失败时保留浏览器原生下载，不丢文件
+- **右键菜单**：链接、图片、视频、音频均可直接发送到 Downloader
+- **状态徽标与弹窗**：工具栏图标实时显示本地服务是否在线，弹窗可切换接管开关并查看进行中的任务数
+- **双内核适配**：同一份后台脚本兼容 Chromium（service worker）与 Firefox（事件页）的 API 差异
+
+### 重新构建扩展
+
+修改 `browser-extension/src/` 或 manifest 后执行：
+
+```bash
+python3 browser-extension/build.py          # 生成 chrome-extension/ 与 firefox-extension/
+python3 browser-extension/build.py --zip    # 额外生成 dist/downloader-extension-*.zip
+```
+
+`chrome-extension/` 与 `firefox-extension/` 是构建产物（已提交，可直接加载）。
 
 ## API
 
@@ -196,6 +233,8 @@ cargo build --release -p downloader-app --target <TARGET>
 | GET | `/api/health` | 健康检查 |
 | GET | `/api/tasks` | 任务列表 |
 | POST | `/api/tasks` | 新建任务 `{"url": "...", "file_name": "可选"}` |
+
+CORS 仅放行浏览器扩展来源（`chrome-extension://`、`moz-extension://` 等 `*-extension://`）与本机 `localhost` / `127.0.0.1` 调试来源，普通网页无法调用本地接口。
 
 默认下载目录：系统「下载」文件夹下的 `Downloader/` 子目录。
 

@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Downloader 下载接管",
+  "version": "1.1.0",
+  "description": "将浏览器下载接管到 Downloader 多线程下载管理器，支持右键下载链接与媒体",
+  "minimum_chrome_version": "102",
+  "permissions": [
+    "downloads",
+    "storage",
+    "notifications",
+    "contextMenus",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Downloader 下载接管"
+  },
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  }
+}

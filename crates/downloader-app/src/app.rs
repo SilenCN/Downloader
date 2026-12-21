@@ -26,7 +26,7 @@ use crate::theme::{self, Palette};
 
 use self::models::{Category, NewTaskDialog, SettingsDialog};
 
-/// 本地 HTTP 服务端口（Chrome 扩展连接此端口）
+/// 本地 HTTP 服务端口（浏览器扩展连接此端口）
 pub const SERVER_PORT: u16 = 16888;
 
 /// 下载管理器应用
@@ -87,7 +87,7 @@ impl DownloaderApp {
             dialog: NewTaskDialog::default(),
             settings_dialog: None,
             status: "就绪".to_string(),
-            server_status: format!("Chrome 接管 · 127.0.0.1:{}", SERVER_PORT),
+            server_status: format!("浏览器接管 · 127.0.0.1:{}", SERVER_PORT),
             sidebar_collapsed: false,
         }
     }
