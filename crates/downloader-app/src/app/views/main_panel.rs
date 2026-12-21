@@ -1,40 +1,53 @@
-//! 主内容区：统计卡片、任务列表、空态提示。
+//! 主内容区：标题区、Bento 统计区、搜索行与任务列表。
 
 use downloader_core::domain::TaskSnapshot;
-use eframe::egui::{self, CornerRadius, FontId, RichText, Sense, Stroke};
+use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, RichText, Sense, Stroke};
 
 use crate::theme::{self, Palette};
 
+use super::super::models::Category;
 use super::super::DownloaderApp;
+use super::widgets::primary_button;
+
+/// 给颜色设置指定透明度
+fn with_alpha(c: Color32, a: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a)
+}
 
 impl DownloaderApp {
     pub(crate) fn render_main(&mut self, ui: &mut egui::Ui, p: &Palette) {
-        // 统计卡片区
-        self.render_stats_cards(ui, p);
-        ui.add_space(10.0);
+        self.render_header(ui, p);
+        ui.add_space(14.0);
+        self.render_bento(ui, p);
+        ui.add_space(12.0);
+        self.render_search_row(ui, p);
+        ui.add_space(8.0);
 
-        // 任务列表
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let filtered = self.filtered_tasks();
-            if filtered.is_empty() {
-                self.render_empty_state(ui, p);
-                return;
-            }
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let filtered = self.filtered_tasks();
+                if filtered.is_empty() {
+                    self.render_empty_state(ui, p);
+                    return;
+                }
 
-            self.render_select_all_row(ui, p, &filtered);
-            ui.add_space(4.0);
+                if self.category != Category::Trash {
+                    self.render_select_all_row(ui, p, &filtered);
+                    ui.add_space(6.0);
+                }
 
-            for task in filtered {
-                self.render_task_card(ui, p, &task);
-                ui.add_space(8.0);
-            }
-        });
+                for task in filtered {
+                    self.render_task_card(ui, p, &task);
+                    ui.add_space(10.0);
+                }
+            });
     }
 
     /// 按当前分类与搜索词筛选任务，按创建时间倒序
     fn filtered_tasks(&self) -> Vec<TaskSnapshot> {
         let mut list: Vec<TaskSnapshot> = self.tasks.values().cloned().collect();
-        list.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        list.sort_by_key(|t| std::cmp::Reverse(t.created_at));
         let query = self.search.trim().to_lowercase();
         list.into_iter()
             .filter(|t| self.category.matches(t))
@@ -46,12 +59,7 @@ impl DownloaderApp {
             .collect()
     }
 
-    fn render_select_all_row(
-        &mut self,
-        ui: &mut egui::Ui,
-        p: &Palette,
-        filtered: &[TaskSnapshot],
-    ) {
+    fn render_select_all_row(&mut self, ui: &mut egui::Ui, p: &Palette, filtered: &[TaskSnapshot]) {
         ui.horizontal(|ui| {
             let all_selected = self.selected.len() == filtered.len() && !filtered.is_empty();
             let mut check = all_selected;
@@ -63,116 +71,276 @@ impl DownloaderApp {
                 }
             }
             ui.label(
-                RichText::new(format!("{} 个任务", filtered.len()))
+                RichText::new(format!("全选 · 共 {} 个任务", filtered.len()))
                     .size(11.0)
                     .color(p.text_dim),
             );
         });
     }
 
-    fn render_stats_cards(&mut self, ui: &mut egui::Ui, p: &Palette) {
-        let (total, active, completed, total_bytes, speed) = self.stats();
-        let cards = [
-            ("▤", "总任务", total.to_string(), p.info),
-            ("↓", "进行中", active.to_string(), p.accent),
-            ("✓", "已完成", completed.to_string(), p.success),
-            ("◆", "已下载", theme::format_bytes(total_bytes), p.warning),
-            ("▲", "当前速度", theme::format_speed(speed), p.danger),
-        ];
+    // ============ Bento 统计区 ============
 
-        let available = ui.available_width();
-        let gap = 10.0_f32;
-        let card_w = (available - gap * (cards.len() as f32 - 1.0)) / cards.len() as f32;
+    fn render_bento(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let (total, active, completed, total_bytes, speed) = self.stats();
+        let avail = ui.available_width();
+        let gap = 12.0_f32;
+        let big_w = (avail * 0.34).max(230.0);
+        let mini_w = ((avail - big_w - gap * 3.0) / 3.0).max(60.0);
+        let h = 106.0;
 
         ui.horizontal(|ui| {
-            for (icon, title, value, color) in cards {
-                self.render_stat_card(ui, p, card_w, icon, title, &value, color);
-            }
+            ui.spacing_mut().item_spacing.x = gap;
+            self.render_speed_card(ui, p, big_w, h, speed, active, total);
+            self.render_mini_stat(
+                ui,
+                p,
+                mini_w,
+                h,
+                "进行中",
+                &active.to_string(),
+                "活跃任务",
+                p.info,
+            );
+            self.render_mini_stat(
+                ui,
+                p,
+                mini_w,
+                h,
+                "已完成",
+                &completed.to_string(),
+                "全部完成",
+                p.success,
+            );
+            self.render_mini_stat(
+                ui,
+                p,
+                mini_w,
+                h,
+                "已下载",
+                &theme::format_bytes(total_bytes),
+                "累计流量",
+                p.warning,
+            );
         });
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn render_stat_card(
-        &mut self,
+    fn render_speed_card(
+        &self,
         ui: &mut egui::Ui,
         p: &Palette,
-        card_w: f32,
-        icon: &str,
-        title: &str,
-        value: &str,
-        color: egui::Color32,
+        w: f32,
+        h: f32,
+        speed: u64,
+        active: usize,
+        total: usize,
     ) {
-        let frame = egui::Frame::new()
-            .fill(p.panel)
-            .corner_radius(CornerRadius::same(10))
-            .stroke(Stroke::new(1.0_f32, p.border))
-            .inner_margin(egui::Margin::symmetric(14, 10));
-        frame.show(ui, |ui| {
-            ui.set_width(card_w - 28.0);
-            ui.vertical(|ui| {
-                ui.set_min_height(62.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(icon).size(16.0));
-                    ui.label(RichText::new(title).size(11.0).color(p.text_dim));
-                });
-                ui.add_space(2.0);
-                ui.label(RichText::new(value).size(18.0).strong().color(color));
-                // 迷你速度曲线（仅速度卡片）
-                if title == "当前速度" {
-                    self.draw_sparkline(ui, p);
-                }
-            });
-        });
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), Sense::hover());
+        let painter = ui.painter();
+        painter.rect_filled(rect, CornerRadius::same(14), p.panel);
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(14),
+            Stroke::new(1.0_f32, p.border),
+            egui::StrokeKind::Inside,
+        );
+
+        let x0 = rect.left() + 18.0;
+        painter.text(
+            egui::pos2(x0, rect.top() + 17.0),
+            Align2::LEFT_TOP,
+            "实时下载速度",
+            FontId::new(11.0, egui::FontFamily::Proportional),
+            p.text_dim,
+        );
+        painter.text(
+            egui::pos2(x0, rect.top() + 36.0),
+            Align2::LEFT_TOP,
+            theme::format_speed(speed),
+            FontId::new(28.0, egui::FontFamily::Proportional),
+            p.text,
+        );
+        painter.text(
+            egui::pos2(x0, rect.bottom() - 16.0),
+            Align2::LEFT_BOTTOM,
+            format!("{} 个任务下载中 · 共 {} 个任务", active, total),
+            FontId::new(10.5, egui::FontFamily::Proportional),
+            p.text_faint,
+        );
+
+        // 右侧速度曲线
+        let chart = egui::Rect::from_min_max(
+            egui::pos2(rect.left() + w * 0.50, rect.top() + 28.0),
+            egui::pos2(rect.right() - 16.0, rect.bottom() - 24.0),
+        );
+        if w >= 300.0 && charts_width_ok(chart) {
+            self.paint_speed_chart(ui, chart, p);
+        }
+
+        if response.hovered() {
+            ui.painter().rect_stroke(
+                rect,
+                CornerRadius::same(14),
+                Stroke::new(1.0_f32, with_alpha(p.accent, 110)),
+                egui::StrokeKind::Inside,
+            );
+        }
     }
 
-    fn draw_sparkline(&mut self, ui: &mut egui::Ui, p: &Palette) {
-        let (rect, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width().min(120.0), 18.0),
-            Sense::hover(),
-        );
-        let painter = ui.painter();
-        let max = self.speed_history.iter().cloned().fold(1.0_f64, f64::max);
-        let n = self.speed_history.len();
-        if n < 2 {
+    fn paint_speed_chart(&self, ui: &egui::Ui, rect: egui::Rect, p: &Palette) {
+        let history = &self.speed_history;
+        if history.len() < 2 {
             return;
         }
-        let points: Vec<egui::Pos2> = self
-            .speed_history
+        let max = history.iter().cloned().fold(1.0_f64, f64::max).max(1.0);
+        let n = history.len();
+        let points: Vec<egui::Pos2> = history
             .iter()
             .enumerate()
             .map(|(i, &v)| {
                 let x = rect.left() + (i as f32 / (n - 1) as f32) * rect.width();
-                let y = rect.bottom() - (v as f32 / max as f32) * rect.height();
+                let ratio = (v / max).clamp(0.0, 1.0) as f32;
+                let y = rect.bottom() - ratio * rect.height();
                 egui::pos2(x, y)
             })
             .collect();
-        painter.add(egui::Shape::line(points, Stroke::new(1.5_f32, p.accent)));
+
+        // 面积填充：顶部淡出到底部透明
+        let mut mesh = egui::Mesh::default();
+        let top_color = with_alpha(p.accent, 80);
+        let bottom_color = with_alpha(p.accent, 0);
+        for pt in &points {
+            mesh.colored_vertex(*pt, top_color);
+            mesh.colored_vertex(egui::pos2(pt.x, rect.bottom()), bottom_color);
+        }
+        for i in 0..points.len() - 1 {
+            let b = (i * 2) as u32;
+            mesh.add_triangle(b, b + 2, b + 1);
+            mesh.add_triangle(b + 1, b + 2, b + 3);
+        }
+        let painter = ui.painter();
+        painter.add(egui::Shape::mesh(mesh));
+        painter.add(egui::Shape::line(
+            points.clone(),
+            Stroke::new(2.0_f32, p.accent),
+        ));
+        if let Some(last) = points.last() {
+            painter.circle_filled(*last, 4.5, with_alpha(p.accent, 60));
+            painter.circle_filled(*last, 2.4, p.accent_hover);
+        }
     }
 
-    fn render_empty_state(&self, ui: &mut egui::Ui, p: &Palette) {
+    #[allow(clippy::too_many_arguments)]
+    fn render_mini_stat(
+        &self,
+        ui: &mut egui::Ui,
+        p: &Palette,
+        w: f32,
+        h: f32,
+        title: &str,
+        value: &str,
+        sub: &str,
+        color: egui::Color32,
+    ) {
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), Sense::hover());
+        let painter = ui.painter();
+        painter.rect_filled(rect, CornerRadius::same(14), p.panel);
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(14),
+            Stroke::new(1.0_f32, p.border),
+            egui::StrokeKind::Inside,
+        );
+        let x0 = rect.left() + 16.0;
+        painter.circle_filled(egui::pos2(x0 + 3.0, rect.top() + 20.0), 3.2, color);
+        painter.text(
+            egui::pos2(x0 + 12.0, rect.top() + 20.0),
+            Align2::LEFT_CENTER,
+            title,
+            FontId::new(11.0, egui::FontFamily::Proportional),
+            p.text_dim,
+        );
+        painter.text(
+            egui::pos2(x0, rect.top() + 38.0),
+            Align2::LEFT_TOP,
+            theme::truncate_chars(value, 10),
+            FontId::new(21.0, egui::FontFamily::Proportional),
+            p.text,
+        );
+        painter.text(
+            egui::pos2(x0, rect.bottom() - 15.0),
+            Align2::LEFT_BOTTOM,
+            sub,
+            FontId::new(10.0, egui::FontFamily::Proportional),
+            p.text_faint,
+        );
+        if response.hovered() {
+            ui.painter().rect_stroke(
+                rect,
+                CornerRadius::same(14),
+                Stroke::new(1.0_f32, with_alpha(color, 120)),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+
+    // ============ 空态 ============
+
+    fn render_empty_state(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let available = ui.available_height();
+        let is_trash = self.category == Category::Trash;
+        let has_search = !self.search.is_empty();
         ui.vertical_centered(|ui| {
-            ui.add_space(available * 0.25);
-            let (icon, title, hint) = if self.category == super::super::models::Category::Trash {
-                ("×", "回收站是空的", "被删除的任务会暂时保存在这里")
-            } else if !self.search.is_empty() {
-                ("○", "没有匹配的任务", "试试其他关键词")
+            ui.add_space((available * 0.18).max(20.0));
+            let (icon, title, hint) = if is_trash {
+                (
+                    "×",
+                    "回收站是空的",
+                    "被移除的任务会暂时保存在这里，可随时恢复",
+                )
+            } else if has_search {
+                (
+                    "○",
+                    "没有找到匹配的任务",
+                    "换个关键词试试，或清空搜索框查看全部任务",
+                )
             } else {
                 (
                     "↓",
-                    "暂无下载任务",
-                    "点击右上角「新建任务」开始下载，或安装 Chrome 插件自动接管",
+                    "还没有下载任务",
+                    "点击下方按钮新建任务，或安装 Chrome 插件自动接管浏览器下载",
                 )
             };
-            ui.label(RichText::new(icon).size(52.0));
-            ui.add_space(10.0);
-            ui.label(
-                RichText::new(title)
-                    .font(FontId::new(17.0, egui::FontFamily::Proportional))
-                    .color(p.text),
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(76.0, 76.0), Sense::hover());
+            ui.painter()
+                .rect_filled(rect, CornerRadius::same(22), p.accent_soft);
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                icon,
+                FontId::new(34.0, egui::FontFamily::Proportional),
+                p.accent,
             );
-            ui.add_space(6.0);
+            ui.add_space(14.0);
+            ui.label(RichText::new(title).size(18.0).strong().color(p.text));
+            ui.add_space(4.0);
             ui.label(RichText::new(hint).size(12.0).color(p.text_dim));
+            if !is_trash && !has_search {
+                ui.add_space(18.0);
+                if primary_button(ui, p, "＋ 新建第一个任务", 36.0).clicked() {
+                    self.dialog.open = true;
+                    self.dialog.focus_url = true;
+                    self.dialog.error.clear();
+                    if self.dialog.connections.is_empty() {
+                        self.dialog.connections =
+                            self.facade.get_settings().connections.to_string();
+                    }
+                }
+            }
         });
     }
+}
+
+fn charts_width_ok(rect: egui::Rect) -> bool {
+    rect.width() >= 48.0 && rect.height() >= 18.0
 }

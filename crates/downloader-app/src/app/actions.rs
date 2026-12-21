@@ -37,11 +37,14 @@ impl DownloaderApp {
         };
 
         let file_name = self.dialog.file_name.trim().to_string();
-        let name_opt = if file_name.is_empty() { None } else { Some(file_name) };
+        let name_opt = if file_name.is_empty() {
+            None
+        } else {
+            Some(file_name)
+        };
         let service = self.facade.service();
-        let result = self.run_async(service.add_task_with_options(
-            url, name_opt, scheduled_at, connections,
-        ));
+        let result =
+            self.run_async(service.add_task_with_options(url, name_opt, scheduled_at, connections));
 
         match result {
             Ok(_) => {
@@ -121,25 +124,6 @@ impl DownloaderApp {
             .unwrap_or_else(|| std::path::Path::new(path));
         if let Err(e) = opener::open(folder) {
             self.status = format!("打开文件夹失败: {}", e);
-        }
-    }
-
-    pub(crate) fn apply_settings(&mut self) {
-        if let Some(dialog) = &mut self.settings_dialog {
-            dialog.sync();
-            match self.facade.update_settings(dialog.draft.clone()) {
-                Ok(_) => {
-                    self.status = "设置已保存并生效".to_string();
-                    if let Some(d) = &mut self.settings_dialog {
-                        d.open = false;
-                    }
-                }
-                Err(e) => {
-                    if let Some(d) = &mut self.settings_dialog {
-                        d.error = e.to_string();
-                    }
-                }
-            }
         }
     }
 }

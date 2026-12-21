@@ -61,6 +61,8 @@ impl Category {
 #[derive(Default)]
 pub(crate) struct NewTaskDialog {
     pub(crate) open: bool,
+    /// 打开弹窗后的第一帧自动聚焦链接输入框（仅一次）
+    pub(crate) focus_url: bool,
     pub(crate) url: String,
     pub(crate) file_name: String,
     pub(crate) connections: String,

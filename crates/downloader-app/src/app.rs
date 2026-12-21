@@ -64,10 +64,8 @@ impl DownloaderApp {
         // 同时载入回收站任务，保证「回收站」分类可见
         let mut all_tasks = facade.service().list_tasks();
         all_tasks.extend(facade.service().list_trash());
-        let tasks: HashMap<String, TaskSnapshot> = all_tasks
-            .into_iter()
-            .map(|t| (t.id.clone(), t))
-            .collect();
+        let tasks: HashMap<String, TaskSnapshot> =
+            all_tasks.into_iter().map(|t| (t.id.clone(), t)).collect();
         let total_downloaded = tasks
             .values()
             .filter(|t| !t.in_trash && t.state == TaskState::Completed)
@@ -100,6 +98,38 @@ impl DownloaderApp {
     {
         self.runtime.block_on(future)
     }
+
+    /// 弹窗打开时绘制半透明遮罩，聚焦当前任务并支持点击空白处关闭
+    fn render_modal_backdrop(&mut self, ctx: &egui::Context) {
+        let modal_open = self.dialog.open
+            || self
+                .settings_dialog
+                .as_ref()
+                .map(|d| d.open)
+                .unwrap_or(false);
+        if !modal_open {
+            return;
+        }
+        let screen = ctx.screen_rect();
+        let alpha = if self.dark_mode { 160 } else { 80 };
+        let resp = egui::Area::new(egui::Id::new("modal_backdrop"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (rect, response) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
+                ui.painter()
+                    .rect_filled(rect, 0.0, egui::Color32::from_black_alpha(alpha));
+                response
+            })
+            .inner;
+        if resp.clicked() {
+            self.dialog.open = false;
+            self.dialog.error.clear();
+            if let Some(d) = &mut self.settings_dialog {
+                d.open = false;
+            }
+        }
+    }
 }
 
 // ============ egui App 实现 ============
@@ -108,34 +138,47 @@ impl eframe::App for DownloaderApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_events();
         self.sample_speed();
-        let palette = if self.dark_mode { Palette::dark() } else { Palette::light() };
+        let palette = if self.dark_mode {
+            Palette::dark()
+        } else {
+            Palette::light()
+        };
         theme::configure_style(ctx, &palette, self.dark_mode);
 
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
 
         // 左侧导航栏
         egui::SidePanel::left("sidebar")
-            .exact_width(if self.sidebar_collapsed { 52.0 } else { 190.0 })
-            .frame(egui::Frame::new().fill(palette.sidebar).stroke(Stroke::new(1.0_f32, palette.border)))
+            .exact_width(if self.sidebar_collapsed { 60.0 } else { 204.0 })
+            .frame(
+                egui::Frame::new()
+                    .fill(palette.sidebar)
+                    .stroke(Stroke::new(1.0_f32, palette.border))
+                    .inner_margin(egui::Margin::symmetric(12, 12)),
+            )
             .show(ctx, |ui| self.render_sidebar(ui, &palette));
-
-        // 顶部工具栏
-        egui::TopBottomPanel::top("topbar")
-            .exact_height(58.0)
-            .frame(egui::Frame::new().fill(palette.bg).inner_margin(egui::Margin::symmetric(16, 8)))
-            .show(ctx, |ui| self.render_toolbar(ui, &palette));
 
         // 底部状态栏
         egui::TopBottomPanel::bottom("bottom")
-            .exact_height(28.0)
-            .frame(egui::Frame::new().fill(palette.sidebar).stroke(Stroke::new(1.0_f32, palette.border)))
+            .exact_height(30.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(palette.sidebar)
+                    .stroke(Stroke::new(1.0_f32, palette.border))
+                    .inner_margin(egui::Margin::symmetric(16, 5)),
+            )
             .show(ctx, |ui| self.render_status_bar(ui, &palette));
 
         // 主内容区
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(palette.bg))
+            .frame(
+                egui::Frame::new()
+                    .fill(palette.bg)
+                    .inner_margin(egui::Margin::symmetric(20, 16)),
+            )
             .show(ctx, |ui| self.render_main(ui, &palette));
 
+        self.render_modal_backdrop(ctx);
         self.render_new_task_dialog(ctx, &palette);
         self.render_settings_dialog(ctx, &palette);
     }

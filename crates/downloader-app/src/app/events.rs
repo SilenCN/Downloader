@@ -43,6 +43,20 @@ impl DownloaderApp {
         }
     }
 
+    /// 当前分类 + 搜索词下可见的任务数
+    pub(crate) fn visible_count(&self) -> usize {
+        let query = self.search.trim().to_lowercase();
+        self.tasks
+            .values()
+            .filter(|t| self.category.matches(t))
+            .filter(|t| {
+                query.is_empty()
+                    || t.file_name.to_lowercase().contains(&query)
+                    || t.url.to_lowercase().contains(&query)
+            })
+            .count()
+    }
+
     /// 统计：(总数, 进行中, 已完成, 总下载量, 当前速度)
     pub(crate) fn stats(&self) -> (usize, usize, usize, u64, u64) {
         let mut total = 0usize;
