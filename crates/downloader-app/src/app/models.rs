@@ -1,0 +1,107 @@
+//! UI 状态模型：分类筛选、新建任务弹窗草稿、设置面板草稿。
+
+use downloader_core::application::AppSettings;
+use downloader_core::domain::{TaskSnapshot, TaskState};
+
+/// 侧边栏分类
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Category {
+    All,
+    Downloading,
+    Completed,
+    Paused,
+    Failed,
+    Trash,
+}
+
+impl Category {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Category::All => "全部任务",
+            Category::Downloading => "下载中",
+            Category::Completed => "已完成",
+            Category::Paused => "已暂停",
+            Category::Failed => "失败 / 取消",
+            Category::Trash => "回收站",
+        }
+    }
+
+    pub(crate) fn icon(self) -> &'static str {
+        match self {
+            Category::All => "▤",
+            Category::Downloading => "↓",
+            Category::Completed => "✓",
+            Category::Paused => "‖",
+            Category::Failed => "!",
+            Category::Trash => "×",
+        }
+    }
+
+    pub(crate) fn matches(self, t: &TaskSnapshot) -> bool {
+        match self {
+            Category::All => !t.in_trash,
+            Category::Downloading => {
+                !t.in_trash
+                    && matches!(
+                        t.state,
+                        TaskState::Downloading | TaskState::Queued | TaskState::Scheduled
+                    )
+            }
+            Category::Completed => !t.in_trash && t.state == TaskState::Completed,
+            Category::Paused => !t.in_trash && t.state == TaskState::Paused,
+            Category::Failed => {
+                !t.in_trash && matches!(t.state, TaskState::Failed | TaskState::Cancelled)
+            }
+            Category::Trash => t.in_trash,
+        }
+    }
+}
+
+/// 新建任务弹窗状态
+#[derive(Default)]
+pub(crate) struct NewTaskDialog {
+    pub(crate) open: bool,
+    pub(crate) url: String,
+    pub(crate) file_name: String,
+    pub(crate) connections: String,
+    pub(crate) schedule_enabled: bool,
+    pub(crate) schedule_date: String, // YYYY-MM-DD
+    pub(crate) schedule_time: String, // HH:MM
+    pub(crate) error: String,
+}
+
+/// 设置面板状态（数值字段用字符串缓存，避免 TextEdit 借用临时值）
+pub(crate) struct SettingsDialog {
+    pub(crate) open: bool,
+    pub(crate) draft: AppSettings,
+    pub(crate) connections: String,
+    pub(crate) max_tasks: String,
+    pub(crate) max_retries: String,
+    pub(crate) retry_delay: String,
+    pub(crate) limit_kb: String,
+    pub(crate) error: String,
+}
+
+impl SettingsDialog {
+    pub(crate) fn from_settings(s: &AppSettings) -> Self {
+        Self {
+            open: true,
+            draft: s.clone(),
+            connections: s.connections.to_string(),
+            max_tasks: s.max_concurrent_tasks.to_string(),
+            max_retries: s.max_retries.to_string(),
+            retry_delay: s.retry_delay_secs.to_string(),
+            limit_kb: (s.speed_limit_bps / 1024).to_string(),
+            error: String::new(),
+        }
+    }
+
+    /// 把字符串缓存同步回 draft
+    pub(crate) fn sync(&mut self) {
+        self.draft.connections = self.connections.parse().unwrap_or(8);
+        self.draft.max_concurrent_tasks = self.max_tasks.parse().unwrap_or(4);
+        self.draft.max_retries = self.max_retries.parse().unwrap_or(0);
+        self.draft.retry_delay_secs = self.retry_delay.parse().unwrap_or(2);
+        self.draft.speed_limit_bps = self.limit_kb.parse::<u64>().unwrap_or(0) * 1024;
+    }
+}

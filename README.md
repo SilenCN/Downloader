@@ -72,11 +72,17 @@
 ```
 
 - **领域层** `domain/`：任务实体、状态机、分段值对象、`SegmentProgress` 断点进度，零框架依赖
-- **应用层** `application/`：用例编排（下载 / 批量 / 回收站 / 计划任务）、设置中心 `settings.rs`，通过 `ports`（trait）依赖基础设施，可独立测试
+- **应用层** `application/`：用例编排（下载 / 批量 / 回收站 / 计划任务）、设置中心 `settings.rs`，通过 `ports`（trait）依赖基础设施，可独立测试。其中 `download_service/` 按职责拆分为：`mod.rs`（服务状态与用例入口）、`transfer.rs`（后台分段传输、断点续传、重试、速度上报）、`util.rs`（分段计算、文件名推导、提示音等无状态工具）
 - **基础设施层** `infrastructure/`：HTTP 客户端（代理 / UA / Referer）、令牌桶限速器 `rate_limiter.rs`、文件写入、JSON 持久化、axum 本地服务
-- **表现层** `crates/downloader-app/`：egui 原生界面（侧边栏分类、统计卡片、速度曲线、任务卡片、设置面板），通过 `EventSink` 接收事件，通过 `AppFacade` 调用用例
+- **表现层** `crates/downloader-app/`：egui 原生界面（侧边栏分类、统计卡片、速度曲线、任务卡片、设置面板），通过 `EventSink` 接收事件，通过 `AppFacade` 调用用例。`app.rs` 为控制器（状态 / 生命周期 / 顶层布局），`app/` 下按职责拆分：`models.rs`（UI 状态模型）、`actions.rs`（用例转发）、`events.rs`（事件与统计）、`views/`（侧边栏 / 工具栏 / 主面板 / 任务卡片 / 弹窗 / 通用组件）
 
 核心库 `downloader-core` 不依赖任何 GUI 框架，可独立编译与单元测试。
+
+### 代码组织规范
+
+- 单个源文件不超过 **800 行**，单个函数不超过 **250 行**，超出时按单一职责拆分为子模块
+- 模块边界即依赖方向：`domain ← application ← infrastructure`，表现层只依赖应用层门面 `AppFacade` 与领域快照类型
+- 视图函数保持无状态、只读快照；状态变更统一经 `actions.rs` 转发到用例
 
 ### 断点续传原理
 
@@ -98,14 +104,23 @@ Downloader/
 │   ├── downloader-core/          # 核心库（领域 + 应用 + 基础设施）
 │   │   └── src/
 │   │       ├── domain/           # 实体、值对象、状态机
-│   │       ├── application/      # 用例、端口 trait、事件
+│   │       ├── application/      # 用例、端口 trait、事件、设置
+│   │       │   └── download_service/
+│   │       │       ├── mod.rs        # 服务状态与用例入口
+│   │       │       ├── transfer.rs   # 分段传输 / 重试 / 速度上报
+│   │       │       └── util.rs       # 分段计算、文件名推导、提示音
 │   │       └── infrastructure/   # reqwest/fs/json/axum/control
 │   └── downloader-app/           # egui 原生桌面应用
 │       └── src/
 │           ├── main.rs           # 入口：组装依赖、启动服务与窗口
-│           ├── app.rs            # App 实现与 UI 渲染
+│           ├── app.rs            # 控制器：状态、生命周期、顶层布局
+│           ├── app/
+│           │   ├── models.rs     # UI 状态模型（分类 / 弹窗草稿）
+│           │   ├── actions.rs    # 用户操作 -> 用例调用
+│           │   ├── events.rs     # 后台事件处理与统计
+│           │   └── views/        # 视图渲染（侧边栏/工具栏/主面板/任务卡片/弹窗/组件）
 │           ├── bridge.rs         # 事件桥接（EventSink -> channel）
-│           └── theme.rs          # 主题与样式
+│           └── theme.rs          # 主题、配色与格式化工具
 ├── chrome-extension/             # Chrome 扩展（MV3）
 ├── .github/workflows/release.yml # 6 平台自动构建
 └── README.md
