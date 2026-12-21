@@ -16,7 +16,8 @@ use app::{DownloaderApp, SERVER_PORT};
 use bridge::ChannelSink;
 use downloader_core::application::DownloadConfig;
 use downloader_core::AppFacade;
-use eframe::egui::ViewportBuilder;
+use eframe::egui::{FontDefinitions, FontFamily, ViewportBuilder};
+use eframe::egui::text::FontData;
 
 fn main() -> eframe::Result<()> {
     // 1. 持久 tokio 运行时
@@ -82,8 +83,8 @@ fn main() -> eframe::Result<()> {
     };
 
     let app = move |cc: &eframe::CreationContext<'_>| {
-        // 字体与视觉在 App::update 中配置，这里先设置一次避免闪烁
-        let _ = cc;
+        // 注入中文字体：egui 默认字体不含 CJK 字形，需显式加载
+        install_chinese_font(&cc.egui_ctx);
         let facade = Arc::clone(&facade);
         let handle = handle.clone();
         let rx = rx;
@@ -93,6 +94,30 @@ fn main() -> eframe::Result<()> {
     };
 
     eframe::run_native("Downloader", options, Box::new(app))
+}
+
+/// 注入中文字体到 egui 上下文。
+///
+/// egui 内置字体不含 CJK 字形，中文会显示成方块。这里将打包的
+/// Noto Sans SC 子集字体作为默认字体的首选，覆盖界面与用户文件名。
+fn install_chinese_font(ctx: &eframe::egui::Context) {
+    let font_bytes = include_bytes!("../assets/fonts/NotoSansSC-subset.ttf");
+    let mut fonts = FontDefinitions::default();
+
+    // 插入中文字体数据（Arc<Vec<u8>>）
+    fonts.font_data.insert(
+        "noto_sc".to_owned(),
+        Arc::new(FontData::from_owned(font_bytes.to_vec())),
+    );
+
+    // 放到 Proportional / Monospace 族首位：优先用中文字体渲染，
+    // 缺失的字形（如 emoji）egui 会回退到后续字体。
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        let names = fonts.families.entry(family).or_default();
+        names.insert(0, "noto_sc".to_owned());
+    }
+
+    ctx.set_fonts(fonts);
 }
 
 /// 加载窗口图标（PNG -> egui IconData）
