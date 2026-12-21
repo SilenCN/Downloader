@@ -2,30 +2,36 @@
 
 use chrono::{DateTime, Local, TimeZone, Utc};
 
+use crate::i18n::{Key, Language};
+
 use super::DownloaderApp;
 
 impl DownloaderApp {
     pub(crate) fn submit_new_task(&mut self) {
         let url = self.dialog.url.trim().to_string();
         if url.is_empty() {
-            self.dialog.error = "请输入下载链接".to_string();
+            self.dialog.error = self.t(Key::ErrEmptyUrl).to_string();
             return;
         }
         if !url.starts_with("http://") && !url.starts_with("https://") {
-            self.dialog.error = "链接必须以 http:// 或 https:// 开头".to_string();
+            self.dialog.error = self.t(Key::ErrUrlScheme).to_string();
             return;
         }
 
         // 解析连接数
         let connections = self.dialog.connections.trim().parse::<usize>().ok();
         if !self.dialog.connections.trim().is_empty() && connections.is_none() {
-            self.dialog.error = "连接数必须是数字（1~32）".to_string();
+            self.dialog.error = self.t(Key::ErrConnNum).to_string();
             return;
         }
 
         // 解析定时
         let scheduled_at = if self.dialog.schedule_enabled {
-            match parse_schedule(&self.dialog.schedule_date, &self.dialog.schedule_time) {
+            match parse_schedule(
+                self.lang,
+                &self.dialog.schedule_date,
+                &self.dialog.schedule_time,
+            ) {
                 Ok(dt) => Some(dt),
                 Err(e) => {
                     self.dialog.error = e;
@@ -54,12 +60,11 @@ impl DownloaderApp {
                 self.dialog.connections.clear();
                 self.dialog.schedule_enabled = false;
                 self.dialog.error.clear();
-                self.status = if scheduled_at.is_some() {
-                    "定时任务已创建"
+                if scheduled_at.is_some() {
+                    self.set_status(Key::StatusScheduledCreated, &[]);
                 } else {
-                    "任务已创建，开始下载"
+                    self.set_status(Key::StatusTaskCreated, &[]);
                 }
-                .to_string();
             }
             Err(err) => {
                 self.dialog.error = err.to_string();
@@ -69,15 +74,21 @@ impl DownloaderApp {
 
     pub(crate) fn pause(&mut self, id: &str) {
         match self.facade.service().pause_task(&id.to_string()) {
-            Ok(_) => self.status = "已暂停".to_string(),
-            Err(e) => self.status = format!("暂停失败: {}", e),
+            Ok(_) => self.set_status(Key::StatusPaused, &[]),
+            Err(e) => {
+                let msg = e.to_string();
+                self.set_error_status(Key::StatusPauseFailed, &[&msg]);
+            }
         }
     }
 
     pub(crate) fn resume(&mut self, id: &str) {
         match self.facade.service().resume_task(&id.to_string()) {
-            Ok(_) => self.status = "已继续".to_string(),
-            Err(e) => self.status = format!("继续失败: {}", e),
+            Ok(_) => self.set_status(Key::StatusResumed, &[]),
+            Err(e) => {
+                let msg = e.to_string();
+                self.set_error_status(Key::StatusResumeFailed, &[&msg]);
+            }
         }
     }
 
@@ -85,8 +96,11 @@ impl DownloaderApp {
         let service = self.facade.service();
         let id = id.to_string();
         match self.run_async(service.cancel_task(&id)) {
-            Ok(_) => self.status = "已取消".to_string(),
-            Err(e) => self.status = format!("取消失败: {}", e),
+            Ok(_) => self.set_status(Key::StatusCancelled, &[]),
+            Err(e) => {
+                let msg = e.to_string();
+                self.set_error_status(Key::StatusCancelFailed, &[&msg]);
+            }
         }
     }
 
@@ -94,8 +108,11 @@ impl DownloaderApp {
         let service = self.facade.service();
         let id = id.to_string();
         match self.run_async(service.move_to_trash(&id)) {
-            Ok(_) => self.status = "已移入回收站".to_string(),
-            Err(e) => self.status = format!("操作失败: {}", e),
+            Ok(_) => self.set_status(Key::StatusTrashed, &[]),
+            Err(e) => {
+                let msg = e.to_string();
+                self.set_error_status(Key::StatusOpFailed, &[&msg]);
+            }
         }
         self.selected.remove(&id);
     }
@@ -103,8 +120,11 @@ impl DownloaderApp {
     pub(crate) fn restore(&mut self, id: &str) {
         let service = self.facade.service();
         match service.restore_from_trash(&id.to_string()) {
-            Ok(_) => self.status = "已恢复到全部任务".to_string(),
-            Err(e) => self.status = format!("恢复失败: {}", e),
+            Ok(_) => self.set_status(Key::StatusRestored, &[]),
+            Err(e) => {
+                let msg = e.to_string();
+                self.set_error_status(Key::StatusRestoreFailed, &[&msg]);
+            }
         }
     }
 
@@ -112,8 +132,11 @@ impl DownloaderApp {
         let service = self.facade.service();
         let id = id.to_string();
         match self.run_async(service.remove_task(&id)) {
-            Ok(_) => self.status = "已永久删除".to_string(),
-            Err(e) => self.status = format!("删除失败: {}", e),
+            Ok(_) => self.set_status(Key::StatusDeleted, &[]),
+            Err(e) => {
+                let msg = e.to_string();
+                self.set_error_status(Key::StatusDeleteFailed, &[&msg]);
+            }
         }
         self.selected.remove(&id);
     }
@@ -122,9 +145,12 @@ impl DownloaderApp {
     pub(crate) fn toggle_auto_start(&mut self) {
         let target = !self.facade.auto_start_enabled();
         match self.facade.set_auto_start(target) {
-            Ok(true) => self.status = "已开启开机自动启动".to_string(),
-            Ok(false) => self.status = "已关闭开机自动启动".to_string(),
-            Err(e) => self.status = format!("开机启动设置失败: {}", e),
+            Ok(true) => self.set_status(Key::StatusAutoStartOn, &[]),
+            Ok(false) => self.set_status(Key::StatusAutoStartOff, &[]),
+            Err(e) => {
+                let msg = e.to_string();
+                self.set_error_status(Key::StatusAutoStartFailed, &[&msg]);
+            }
         }
     }
 
@@ -133,25 +159,26 @@ impl DownloaderApp {
             .parent()
             .unwrap_or_else(|| std::path::Path::new(path));
         if let Err(e) = opener::open(folder) {
-            self.status = format!("打开文件夹失败: {}", e);
+            let msg = e.to_string();
+            self.set_error_status(Key::StatusOpenFolderFailed, &[&msg]);
         }
     }
 }
 
 /// 解析定时日期时间
-fn parse_schedule(date: &str, time: &str) -> Result<DateTime<Utc>, String> {
+fn parse_schedule(lang: Language, date: &str, time: &str) -> Result<DateTime<Utc>, String> {
     if date.trim().is_empty() || time.trim().is_empty() {
-        return Err("请填写定时日期和时间".to_string());
+        return Err(crate::i18n::t(lang, Key::ErrScheduleFill).to_string());
     }
     let datetime_str = format!("{}T{}:00", date.trim(), time.trim());
     let local = chrono::NaiveDateTime::parse_from_str(&datetime_str, "%Y-%m-%dT%H:%M:%S")
-        .map_err(|_| "日期时间格式应为 YYYY-MM-DD 和 HH:MM".to_string())?;
+        .map_err(|_| crate::i18n::t(lang, Key::ErrScheduleFormat).to_string())?;
     let local_dt = Local
         .from_local_datetime(&local)
         .single()
-        .ok_or_else(|| "无效的本地时间".to_string())?;
+        .ok_or_else(|| crate::i18n::t(lang, Key::ErrScheduleInvalid).to_string())?;
     if local_dt <= Local::now() {
-        return Err("定时时间必须晚于当前时间".to_string());
+        return Err(crate::i18n::t(lang, Key::ErrSchedulePast).to_string());
     }
     Ok(local_dt.with_timezone(&Utc))
 }

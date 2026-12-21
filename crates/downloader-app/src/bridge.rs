@@ -25,12 +25,7 @@ pub struct ChannelSink {
 impl ChannelSink {
     pub fn new() -> (Self, Receiver<UiEvent>) {
         let (tx, rx) = mpsc::channel();
-        (
-            Self {
-                tx: Mutex::new(tx),
-            },
-            rx,
-        )
+        (Self { tx: Mutex::new(tx) }, rx)
     }
 }
 

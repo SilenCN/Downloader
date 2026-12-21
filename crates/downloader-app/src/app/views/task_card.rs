@@ -4,6 +4,7 @@ use chrono::{DateTime, Local};
 use downloader_core::domain::{TaskSnapshot, TaskState};
 use eframe::egui::{self, Align2, CornerRadius, FontId, RichText, Sense, Stroke};
 
+use crate::i18n::Key;
 use crate::theme::{self, Palette};
 
 use super::super::DownloaderApp;
@@ -114,7 +115,7 @@ impl DownloaderApp {
                 if !task.in_trash {
                     let id = task.id.clone();
                     if icon_button(ui, p, "×", p.text_dim)
-                        .on_hover_text("移入回收站")
+                        .on_hover_text(self.t(Key::TrashTip))
                         .clicked()
                     {
                         self.trash(&id);
@@ -132,7 +133,7 @@ impl DownloaderApp {
             let total = task
                 .total_size
                 .map(theme::format_bytes)
-                .unwrap_or_else(|| "未知".to_string());
+                .unwrap_or_else(|| self.t(Key::Unknown).to_string());
             let pct = (task.progress * 100.0) as u32;
             ui.label(
                 RichText::new(format!("{} / {}  ({}%)", downloaded, total, pct))
@@ -153,36 +154,28 @@ impl DownloaderApp {
                     if let Some(total_bytes) = task.total_size {
                         let remaining = total_bytes.saturating_sub(task.downloaded);
                         meta_sep(ui, p);
-                        ui.label(
-                            RichText::new(format!("剩余 {}", theme::format_eta(remaining, speed)))
-                                .size(11.0)
-                                .color(p.text_dim),
-                        );
+                        let eta = theme::format_eta(self.lang, remaining, speed);
+                        let text = self.tf(Key::Remaining, &[&eta]);
+                        ui.label(RichText::new(text).size(11.0).color(p.text_dim));
                     }
                     meta_sep(ui, p);
-                    ui.label(
-                        RichText::new(format!("{} 连接", task.connections))
-                            .size(11.0)
-                            .color(p.text_faint),
-                    );
+                    let conn = self.tf(Key::ConnectionsN, &[&task.connections.to_string()]);
+                    ui.label(RichText::new(conn).size(11.0).color(p.text_faint));
                     if task.retry_count > 0 {
                         meta_sep(ui, p);
-                        ui.label(
-                            RichText::new(format!("重试 {}", task.retry_count))
-                                .size(11.0)
-                                .color(p.warning),
-                        );
+                        let retry = self.tf(Key::RetryN, &[&task.retry_count.to_string()]);
+                        ui.label(RichText::new(retry).size(11.0).color(p.warning));
                     }
                 }
                 TaskState::Scheduled => {
                     if let Some(at) = task.scheduled_at {
                         let local: DateTime<Local> = at.with_timezone(&Local);
                         meta_sep(ui, p);
-                        ui.label(
-                            RichText::new(format!("计划于 {}", local.format("%m-%d %H:%M")))
-                                .size(11.0)
-                                .color(p.warning),
+                        let at = self.tf(
+                            Key::ScheduledAt,
+                            &[&local.format("%m-%d %H:%M").to_string()],
                         );
+                        ui.label(RichText::new(at).size(11.0).color(p.warning));
                     }
                 }
                 _ => {
@@ -204,48 +197,69 @@ impl DownloaderApp {
         ui.horizontal(|ui| {
             let id = task.id.clone();
             if task.in_trash {
-                if pill_button(ui, p, "▶ 恢复", p.success, false, 28.0).clicked() {
+                if pill_button(ui, p, self.t(Key::BtnRestore), p.success, false, 28.0).clicked() {
                     self.restore(&id);
                 }
-                if pill_button(ui, p, "× 永久删除", p.danger, false, 28.0).clicked() {
+                if pill_button(
+                    ui,
+                    p,
+                    self.t(Key::BtnDeletePermanent),
+                    p.danger,
+                    false,
+                    28.0,
+                )
+                .clicked()
+                {
                     self.delete_permanent(&id);
                 }
                 return;
             }
             match task.state {
                 TaskState::Downloading | TaskState::Queued => {
-                    if pill_button(ui, p, "‖ 暂停", p.warning, false, 28.0).clicked() {
+                    if pill_button(ui, p, self.t(Key::BtnPause), p.warning, false, 28.0).clicked() {
                         self.pause(&id);
                     }
-                    if pill_button(ui, p, "× 取消", p.danger, false, 28.0).clicked() {
+                    if pill_button(ui, p, self.t(Key::BtnCancel), p.danger, false, 28.0).clicked() {
                         self.cancel(&id);
                     }
                 }
                 TaskState::Scheduled => {
-                    if pill_button(ui, p, "▶ 立即开始", p.success, false, 28.0).clicked() {
+                    if pill_button(ui, p, self.t(Key::BtnStartNow), p.success, false, 28.0)
+                        .clicked()
+                    {
                         self.resume(&id);
                     }
-                    if pill_button(ui, p, "× 取消", p.danger, false, 28.0).clicked() {
+                    if pill_button(ui, p, self.t(Key::BtnCancel), p.danger, false, 28.0).clicked() {
                         self.cancel(&id);
                     }
                 }
                 TaskState::Paused => {
-                    if pill_button(ui, p, "▶ 继续", p.success, false, 28.0).clicked() {
+                    if pill_button(ui, p, self.t(Key::BtnResume), p.success, false, 28.0).clicked()
+                    {
                         self.resume(&id);
                     }
-                    if pill_button(ui, p, "× 取消", p.danger, false, 28.0).clicked() {
+                    if pill_button(ui, p, self.t(Key::BtnCancel), p.danger, false, 28.0).clicked() {
                         self.cancel(&id);
                     }
                 }
                 TaskState::Completed => {
-                    if pill_button(ui, p, "▤ 打开文件夹", p.accent, false, 28.0).clicked() {
+                    if pill_button(ui, p, self.t(Key::BtnOpenFolder), p.accent, false, 28.0)
+                        .clicked()
+                    {
                         self.open_folder(&task.save_path);
                     }
                 }
                 TaskState::Failed | TaskState::Cancelled => {
-                    if pill_button(ui, p, "▶ 断点续传", p.accent, false, 28.0)
-                        .on_hover_text("从上次中断的位置继续下载")
-                        .clicked()
+                    if pill_button(
+                        ui,
+                        p,
+                        self.t(Key::BtnResumeBreakpoint),
+                        p.accent,
+                        false,
+                        28.0,
+                    )
+                    .on_hover_text(self.t(Key::ResumeBreakpointTip))
+                    .clicked()
                     {
                         self.resume(&id);
                     }

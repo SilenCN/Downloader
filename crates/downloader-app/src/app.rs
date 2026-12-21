@@ -22,6 +22,8 @@ use downloader_core::AppFacade;
 use eframe::egui::{self, Stroke};
 
 use crate::bridge::UiEvent;
+use crate::fonts;
+use crate::i18n::{self, Key, Language};
 use crate::theme::{self, Palette};
 
 use self::models::{Category, NewTaskDialog, SettingsDialog};
@@ -50,6 +52,12 @@ pub struct DownloaderApp {
     settings_dialog: Option<SettingsDialog>,
     status: String,
     server_status: String,
+    /// 状态栏文字是否表示失败（决定圆点颜色）
+    status_is_error: bool,
+    /// 当前界面语言
+    lang: Language,
+    /// 已加载字体的语言（语言变化时重建字体）
+    applied_lang: Option<Language>,
     /// 侧边栏是否折叠
     sidebar_collapsed: bool,
 }
@@ -60,6 +68,7 @@ impl DownloaderApp {
         rx: std::sync::mpsc::Receiver<UiEvent>,
         runtime: tokio::runtime::Handle,
         dark_mode: bool,
+        lang: Language,
     ) -> Self {
         // 同时载入回收站任务，保证「回收站」分类可见
         let mut all_tasks = facade.service().list_tasks();
@@ -71,6 +80,8 @@ impl DownloaderApp {
             .filter(|t| !t.in_trash && t.state == TaskState::Completed)
             .map(|t| t.downloaded)
             .sum();
+        let server_status = i18n::tf(lang, Key::ServerStatus, &[&SERVER_PORT.to_string()]);
+        let status = i18n::t(lang, Key::Ready).to_string();
 
         Self {
             facade,
@@ -86,10 +97,67 @@ impl DownloaderApp {
             selected: HashSet::new(),
             dialog: NewTaskDialog::default(),
             settings_dialog: None,
-            status: "就绪".to_string(),
-            server_status: format!("浏览器接管 · 127.0.0.1:{}", SERVER_PORT),
+            status,
+            server_status,
+            status_is_error: false,
+            lang,
+            applied_lang: None,
             sidebar_collapsed: false,
         }
+    }
+
+    /// 启动时已由入口安装字体，记录已应用的语言避免重复重建
+    pub fn mark_fonts_installed(&mut self, lang: Language) {
+        self.applied_lang = Some(lang);
+    }
+
+    /// 取当前语言的单条文案
+    pub(crate) fn t(&self, key: Key) -> &'static str {
+        i18n::t(self.lang, key)
+    }
+
+    /// 取当前语言的格式模板并填充参数
+    pub(crate) fn tf(&self, key: Key, args: &[&str]) -> String {
+        i18n::tf(self.lang, key, args)
+    }
+
+    /// 状态栏提示（成功/普通）
+    pub(crate) fn set_status(&mut self, key: Key, args: &[&str]) {
+        self.status = self.tf(key, args);
+        self.status_is_error = false;
+    }
+
+    /// 状态栏提示（失败，显示危险色）
+    pub(crate) fn set_error_status(&mut self, key: Key, args: &[&str]) {
+        self.status = self.tf(key, args);
+        self.status_is_error = true;
+    }
+
+    /// 切换界面语言并重置状态栏文案
+    pub(crate) fn apply_language(&mut self, lang: Language) {
+        self.lang = lang;
+        self.status = self.t(Key::Ready).to_string();
+        self.status_is_error = false;
+        self.server_status = self.tf(Key::ServerStatus, &[&SERVER_PORT.to_string()]);
+    }
+
+    /// 任务状态的本地化名称
+    pub(crate) fn state_label(&self, state: TaskState) -> &'static str {
+        let key = match state {
+            TaskState::Queued => Key::StateQueued,
+            TaskState::Scheduled => Key::StateScheduled,
+            TaskState::Downloading => Key::StateDownloading,
+            TaskState::Paused => Key::StatePaused,
+            TaskState::Completed => Key::StateCompleted,
+            TaskState::Failed => Key::StateFailed,
+            TaskState::Cancelled => Key::StateCancelled,
+        };
+        self.t(key)
+    }
+
+    /// 分类的本地化名称
+    pub(crate) fn category_label(&self, cat: Category) -> &'static str {
+        self.t(cat.key())
     }
 
     fn run_async<F, T>(&self, future: F) -> T
@@ -97,6 +165,18 @@ impl DownloaderApp {
         F: std::future::Future<Output = T>,
     {
         self.runtime.block_on(future)
+    }
+
+    /// 语言变化时重建字体并更新窗口标题
+    fn apply_pending_language(&mut self, ctx: &egui::Context) {
+        if self.applied_lang == Some(self.lang) {
+            return;
+        }
+        fonts::install(ctx, self.lang);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+            self.t(Key::WindowTitle).to_string(),
+        ));
+        self.applied_lang = Some(self.lang);
     }
 
     /// 弹窗打开时绘制半透明遮罩，聚焦当前任务并支持点击空白处关闭
@@ -136,6 +216,7 @@ impl DownloaderApp {
 
 impl eframe::App for DownloaderApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.apply_pending_language(ctx);
         self.drain_events();
         self.sample_speed();
         let palette = if self.dark_mode {

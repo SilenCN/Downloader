@@ -3,6 +3,7 @@
 use downloader_core::domain::TaskState;
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, RichText, Sense};
 
+use crate::i18n::Key;
 use crate::theme::Palette;
 
 use super::super::models::Category;
@@ -30,7 +31,7 @@ impl DownloaderApp {
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if icon_button(ui, p, "«", p.text_dim)
-                        .on_hover_text("折叠侧边栏")
+                        .on_hover_text(self.t(Key::CollapseSidebar))
                         .clicked()
                     {
                         self.sidebar_collapsed = true;
@@ -39,7 +40,7 @@ impl DownloaderApp {
             } else {
                 ui.vertical_centered(|ui| {
                     if icon_button(ui, p, "»", p.text_dim)
-                        .on_hover_text("展开侧边栏")
+                        .on_hover_text(self.t(Key::ExpandSidebar))
                         .clicked()
                     {
                         self.sidebar_collapsed = false;
@@ -68,7 +69,7 @@ impl DownloaderApp {
                         .color(p.text),
                 );
                 ui.label(
-                    RichText::new("多线程下载管理器")
+                    RichText::new(self.t(Key::Tagline))
                         .size(10.0)
                         .color(p.text_faint),
                 );
@@ -178,7 +179,7 @@ impl DownloaderApp {
             painter.text(
                 egui::pos2(rect.left() + 36.0, rect.center().y),
                 Align2::LEFT_CENTER,
-                cat.label(),
+                self.category_label(cat),
                 FontId::new(12.5, egui::FontFamily::Proportional),
                 text_color,
             );

@@ -9,7 +9,7 @@ use super::super::DownloaderApp;
 
 impl DownloaderApp {
     pub(crate) fn render_status_badge(&self, ui: &mut egui::Ui, p: &Palette, task: &TaskSnapshot) {
-        let text = task.state.label();
+        let text = self.state_label(task.state);
         let color = p.state_color(task.state);
         let (w, h) = (76.0, 24.0);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), Sense::hover());

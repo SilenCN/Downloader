@@ -16,6 +16,7 @@
 - 🔎 **搜索与分类筛选**：按全部 / 下载中 / 已完成 / 已暂停 / 失败 / 回收站筛选，支持关键词搜索
 - 🧩 **多浏览器扩展接管**：提供 Chromium 系（Chrome / Edge / Brave / Opera / Vivaldi / Arc / 360 / QQ 等）与 Firefox 两套扩展；自动接管下载、支持右键下载链接与媒体，离线时保留浏览器原生下载
 - 💾 **任务持久化**：任务列表与设置本地保存，重启后恢复
+- 🌐 **多语言界面**：支持 17 种语言，自动跟随系统语言，可在设置中实时切换（详见「多语言支持」）
 - 🚀 **开机自启动**：随系统登录自动启动，底部状态栏实时显示开关状态并支持一键切换（Linux XDG Autostart / macOS LaunchAgent / Windows 注册表）
 - 🌍 **全平台**：支持 Windows / macOS / Linux 的 x86_64 与 ARM64
 
@@ -32,6 +33,32 @@
 | 失败任务与断点续传 | 回收站 |
 |---------|---------|
 | ![失败任务](screenshots/05-失败任务-断点续传.png) | ![回收站](screenshots/06-回收站.png) |
+
+## 多语言支持
+
+界面全部文案（侧边栏、顶栏、统计卡片、任务卡片、状态栏、新建任务 / 设置弹窗、错误与状态提示、ETA 等）均已国际化，浏览器扩展的弹窗、通知、徽标与右键菜单同样跟随浏览器语言显示。共支持 17 种语言：
+
+| 语言 | 代码 | 语言 | 代码 |
+|------|------|------|------|
+| 简体中文 | `zh-Hans` | 泰语 | `th` |
+| 繁體中文 | `zh-Hant` | 印尼语 | `id` |
+| English (US) | `en-US` | 马来语 | `ms` |
+| English (UK) | `en-GB` | 菲律宾语 | `fil` |
+| Русский | `ru` | 缅甸语 | `my` |
+| 日本語 | `ja` | 高棉语 | `km` |
+| 한국어 | `ko` | 老挝语 | `lo` |
+| 조선말（朝鲜语） | `ko-KP` | Français | `fr` |
+| Tiếng Việt | `vi` | | |
+
+- **跟随系统**：设置中的语言默认为「跟随系统」，按 `LC_ALL → LC_MESSAGES → LANG → LANGUAGE` 的顺序解析系统区域设置；无法识别时回退到简体中文。也可在「设置 → 语言」中手动指定，选择会写入 `settings.json` 并立即生效（含窗口标题与字体切换）。
+- **编译期完整性**：每种语言对应 `i18n/locales/<lang>.rs` 中的一个 `match Key`，Rust 编译器保证新增文案键时 17 种语言必须全部补齐；单元测试校验所有键在全部语言下非空、占位符替换正确、语言代码可往返解析。
+- **多文字字体链**：界面按语言切换 CJK 字形的优先级（简中 / 繁中 / 日文 / 韩文各自使用正确的地区字形），并补充泰文、老挝文、缅甸文、高棉文字体；拉丁与西里尔字母使用 Noto Sans。字体均为子集化文件（`crates/downloader-app/assets/fonts/`），随二进制内置，无需系统安装字体。
+
+### 更新文案与字体
+
+- 修改文案：编辑 `crates/downloader-app/src/i18n/locales/*.rs`（界面）或 `browser-extension/src/i18n.js`（扩展），后者改完需重新执行 `python3 browser-extension/build.py --zip`。
+- 新增文案键：在 `crates/downloader-app/src/i18n/key.rs` 添加枚举变体，编译器会列出所有待补全的语言文件。
+- 文案新增了特殊字符 / 文字：执行 `python3 scripts/build-fonts.py` 重新生成并子集化全部界面字体，脚本会校验每种语言的每个字符都被字体链覆盖（需 `fonttools`：`pip install fonttools`）。
 
 ## 与 IDM 功能对照
 
@@ -122,9 +149,15 @@ Downloader/
 │           │   ├── events.rs     # 后台事件处理与统计
 │           │   └── views/        # 视图渲染（侧边栏/工具栏/主面板/任务卡片/弹窗/组件）
 │           ├── bridge.rs         # 事件桥接（EventSink -> channel）
+│           ├── i18n/             # 国际化：Key / Language / locales/<lang>.rs（17 种语言）
+│           ├── fonts.rs          # 多语言字体链安装（按语言调整 CJK 字形优先级）
+│           ├── assets/fonts/     # 子集化字体（拉丁 / 中日韩 / 泰 / 老 / 缅 / 高棉）
 │           └── theme.rs          # 主题、配色与格式化工具
+├── scripts/
+│   ├── build-fonts.py            # 字体子集化与字形覆盖校验
+│   └── font-charsets/            # 字符集基线
 ├── browser-extension/            # 浏览器扩展源码与构建脚本
-│   ├── src/                      # 共享的 background / popup 源码
+│   ├── src/                      # 共享的 background / popup / i18n 源码
 │   ├── manifest.chromium.json    # Chromium 系 manifest（MV3）
 │   ├── manifest.firefox.json     # Firefox manifest（MV3）
 │   └── build.py                  # 生成两套扩展目录与 zip 包
@@ -163,16 +196,22 @@ cargo test -p downloader-core
 
 ## 跨平台构建矩阵
 
-`.github/workflows/release.yml` 覆盖 6 个目标，推送 `v*` tag 自动构建并发布：
+`.github/workflows/release.yml` 覆盖 6 个目标，推送 `v*` tag 自动构建并发布到 [GitHub Releases](../../releases)：
 
 | 平台 | 架构 | Target | Runner |
 |------|------|--------|--------|
 | Windows | x86_64 | `x86_64-pc-windows-msvc` | windows-latest |
 | Windows | ARM64 | `aarch64-pc-windows-msvc` | windows-latest (交叉编译) |
-| macOS | x86_64 (Intel) | `x86_64-apple-darwin` | macos-13 |
+| macOS | x86_64 (Intel) | `x86_64-apple-darwin` | macos-14 (交叉编译) |
 | macOS | ARM64 (Apple Silicon) | `aarch64-apple-darwin` | macos-14 |
-| Linux | x86_64 | `x86_64-unknown-linux-gnu` | ubuntu-latest |
+| Linux | x86_64 | `x86_64-unknown-linux-gnu` | ubuntu-22.04 |
 | Linux | ARM64 | `aarch64-unknown-linux-gnu` | ubuntu-24.04-arm |
+
+每个目标产出：
+
+- **归档包**（可直接解压运行，内含 `downloader-app` 可执行文件、`README.md` 与两套浏览器扩展目录）：Windows 为 `.zip`，macOS / Linux 为 `.tar.gz`
+- **独立可执行文件**：`downloader-<target>`（Windows 为 `.exe`），方便脚本直接下载使用
+- **浏览器扩展包**：`downloader-extension-chromium-v*.zip`、`downloader-extension-firefox-v*.zip`（随 Linux x86_64 任务上传）
 
 本地交叉编译示例：
 
@@ -214,6 +253,7 @@ cargo build --release -p downloader-app --target <TARGET>
 - **右键菜单**：链接、图片、视频、音频均可直接发送到 Downloader
 - **状态徽标与弹窗**：工具栏图标实时显示本地服务是否在线，弹窗可切换接管开关并查看进行中的任务数
 - **双内核适配**：同一份后台脚本兼容 Chromium（service worker）与 Firefox（事件页）的 API 差异
+- **多语言**：弹窗、通知、徽标提示与右键菜单支持与桌面端一致的 17 种语言，自动跟随浏览器界面语言
 
 ### 重新构建扩展
 

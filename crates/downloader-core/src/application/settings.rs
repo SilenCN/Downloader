@@ -36,6 +36,9 @@ pub struct AppSettings {
     /// 是否随系统开机自动启动
     #[serde(default)]
     pub auto_start: bool,
+    /// 界面语言代码（如 "zh-Hans"、"en-US"）；空字符串表示跟随系统
+    #[serde(default)]
+    pub language: String,
 }
 
 impl Default for AppSettings {
@@ -57,6 +60,7 @@ impl Default for AppSettings {
             user_agent: String::new(),
             referer: String::new(),
             auto_start: false,
+            language: String::new(),
         }
     }
 }
@@ -96,6 +100,9 @@ impl AppSettings {
         }
         if let Some(v) = raw.get("auto_start").and_then(|x| x.as_bool()) {
             self.auto_start = v;
+        }
+        if let Some(v) = raw.get("language").and_then(|x| x.as_str()) {
+            self.language = v.to_string();
         }
         self
     }
@@ -190,6 +197,15 @@ impl SettingsStore {
     /// 读取单项：开机自启动
     pub fn auto_start(&self) -> bool {
         self.settings.read().map(|s| s.auto_start).unwrap_or(false)
+    }
+
+    /// 读取单项：界面语言代码（空表示跟随系统）
+    #[allow(dead_code)]
+    pub fn language(&self) -> String {
+        self.settings
+            .read()
+            .map(|s| s.language.clone())
+            .unwrap_or_default()
     }
 }
 

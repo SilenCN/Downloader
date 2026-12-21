@@ -1,4 +1,5 @@
 // Downloader 扩展弹窗逻辑（Chromium / Firefox 通用）
+// 文案来自 i18n.js（按浏览器界面语言自动选择）
 
 const IS_FIREFOX =
   typeof globalThis.browser !== 'undefined' && !!globalThis.browser.runtime;
@@ -13,6 +14,27 @@ const refreshBtn = document.getElementById('refreshBtn');
 const versionBadge = document.getElementById('versionBadge');
 
 let refreshing = false;
+
+// 取本地化文案；i18n.js 未加载时回退到键名
+function tr(key, vars) {
+  return typeof globalThis.DL_t === 'function' ? globalThis.DL_t(key, vars) : key;
+}
+
+// 应用静态元素的 data-i18n 文案与页面语言
+function applyStaticText() {
+  if (typeof globalThis.DL_lang === 'function') {
+    document.documentElement.lang = globalThis.DL_lang();
+  }
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = tr(el.getAttribute('data-i18n'));
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    el.setAttribute('aria-label', tr(el.getAttribute('data-i18n-aria')));
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    el.setAttribute('title', tr(el.getAttribute('data-i18n-title')));
+  });
+}
 
 function sendMessage(message) {
   if (IS_FIREFOX) {
@@ -45,10 +67,10 @@ function render(status) {
   toggle.checked = !!status.enabled;
   if (!status.enabled) {
     setStatusDot('disabled');
-    statusText.textContent = '接管已关闭';
+    statusText.textContent = tr('disabled');
     statusText.style.color = '#aab1c6';
-    statusDesc.textContent = '浏览器将使用原生下载';
-    setHint('接管已关闭。打开上方开关后，下载会自动转发到 Downloader。', 'muted');
+    statusDesc.textContent = tr('disabledDesc');
+    setHint(tr('disabledHint'), 'muted');
     return;
   }
   if (!status.online) {
@@ -56,28 +78,28 @@ function render(status) {
     return;
   }
   setStatusDot('on');
-  statusText.textContent = '服务在线';
+  statusText.textContent = tr('online');
   statusText.style.color = '#2ecc71';
   const active = Number(status.active) || 0;
   const total = Number(status.total) || 0;
   statusDesc.textContent =
     active > 0
-      ? `127.0.0.1:16888 · 进行中 ${active} · 共 ${total} 个`
-      : `127.0.0.1:16888 · 共 ${total} 个任务`;
-  setHint('✓ 已连接 Downloader。浏览器下载与右键菜单将自动转发。', 'ok');
+      ? tr('onlineActive', { a: active, t: total })
+      : tr('onlineIdle', { t: total });
+  setHint(tr('onlineHint'), 'ok');
 }
 
 function renderOffline(unknown) {
   if (unknown) {
-    statusText.textContent = '无法连接扩展后台';
-    statusDesc.textContent = '请刷新扩展或重新加载';
+    statusText.textContent = tr('bgUnreachable');
+    statusDesc.textContent = tr('bgUnreachableDesc');
   } else {
     setStatusDot('offline');
-    statusText.textContent = '服务离线';
+    statusText.textContent = tr('offline');
     statusText.style.color = '#e74c3c';
-    statusDesc.textContent = '未连接 127.0.0.1:16888';
+    statusDesc.textContent = tr('offlineDesc');
   }
-  setHint('! 无法连接本地服务，请先启动桌面下载管理器 Downloader。', 'warn');
+  setHint(tr('offlineHint'), 'warn');
 }
 
 function setHint(text, kind) {
@@ -110,7 +132,7 @@ try {
 
 toggle.addEventListener('change', async () => {
   const enabled = toggle.checked;
-  setHint('正在切换接管状态...', 'muted');
+  setHint(tr('switching'), 'muted');
   await sendMessage({ action: 'setEnabled', value: enabled });
   await refresh();
 });
@@ -119,6 +141,7 @@ refreshBtn.addEventListener('click', () => {
   void refresh(true);
 });
 
+applyStaticText();
 void refresh();
 setInterval(() => {
   void refresh();

@@ -35,7 +35,7 @@ TARGETS = [
     },
 ]
 
-SHARED_FILES = ["background.js", "popup.html", "popup.js", "icon.png"]
+SHARED_FILES = ["background.js", "i18n.js", "popup.html", "popup.js", "icon.png"]
 
 
 def load_manifest(path: Path) -> dict:

@@ -4,6 +4,20 @@
 //   - Firefox 115+（后台事件页 background.scripts）
 // 功能：自动接管浏览器下载、右键下载链接/媒体、连通状态徽标与弹窗消息。
 
+// 加载多语言文案（Firefox 由 manifest 先加载；Chromium service worker 用 importScripts）
+if (typeof importScripts === 'function' && typeof globalThis.DL_t === 'undefined') {
+  try {
+    importScripts('i18n.js');
+  } catch {
+    // 文案文件缺失时回退到键名
+  }
+}
+
+// 取本地化文案；i18n.js 未加载时回退到键名
+function tr(key, vars) {
+  return typeof globalThis.DL_t === 'function' ? globalThis.DL_t(key, vars) : key;
+}
+
 const API_BASE = 'http://127.0.0.1:16888';
 const STORAGE_KEY = 'takeoverEnabled';
 const ALARM_NAME = 'downloader-health';
@@ -93,7 +107,7 @@ function notifyOfflineOnce(force = false) {
   const now = Date.now();
   if (!force && now - lastOfflineNoticeAt < OFFLINE_NOTICE_INTERVAL_MS) return;
   lastOfflineNoticeAt = now;
-  void notify('Downloader 未运行', '无法连接本地下载服务，已保留浏览器原生下载。');
+  void notify(tr('notifyNotRunning'), tr('notifyNotRunningOffline'));
 }
 
 // ---------------- 本地服务通信 ----------------
@@ -131,14 +145,14 @@ async function submitTask(url, filename) {
     );
   } catch (cause) {
     healthCache = { at: Date.now(), online: false };
-    const err = new Error('无法连接本地下载服务');
+    const err = new Error(tr('offline'));
     err.offline = true;
     err.cause = cause;
     throw err;
   }
 
   if (!response.ok) {
-    throw new Error(`本地服务返回 HTTP ${response.status}`);
+    throw new Error(`HTTP ${response.status}`);
   }
 
   let result = null;
@@ -148,7 +162,7 @@ async function submitTask(url, filename) {
     result = null;
   }
   if (result && result.ok === 'error') {
-    throw new Error(result.message || '下载器拒绝了该任务');
+    throw new Error(result.message || tr('notifyAddFailed'));
   }
   healthCache = { at: Date.now(), online: true };
   return result && result.data ? result.data : result;
@@ -174,10 +188,10 @@ async function setBadge(enabled, online) {
     const text = enabled ? '●' : '';
     const color = online ? '#22c55e' : '#ef4444';
     const title = !enabled
-      ? 'Downloader 接管已关闭'
+      ? tr('badgeOff')
       : online
-        ? 'Downloader 接管已开启 · 服务在线'
-        : 'Downloader 接管已开启 · 服务未连接';
+        ? tr('badgeOn')
+        : tr('badgeOffline');
     await ext.action.setBadgeText({ text });
     await ext.action.setBadgeBackgroundColor({ color });
     await ext.action.setTitle({ title });
@@ -252,15 +266,15 @@ async function handleBrowserDownload(item) {
         notifyOfflineOnce();
       } else {
         await notify(
-          '未能接管下载',
-          `已保留浏览器原生下载：${err && err.message ? err.message : err}`
+          tr('notifyTakeoverFailed'),
+          tr('notifyTakeoverFailedBody', { e: err && err.message ? err.message : err })
         );
       }
       return;
     }
 
     await cancelBrowserDownload(item.id);
-    await notify('已接管下载', `已添加到 Downloader：${filename || '新任务'}`);
+    await notify(tr('notifyTakenOver'), tr('notifyTakenOverBody', { n: filename || tr('newTask') }));
     void refreshStatus(true);
   } finally {
     setTimeout(() => handledDownloads.delete(item.id), 10000);
@@ -272,12 +286,12 @@ async function handleBrowserDownload(item) {
 const CONTEXT_MENUS = [
   {
     id: 'downloader-link',
-    title: '使用 Downloader 下载链接',
+    title: tr('menuLink'),
     contexts: ['link'],
   },
   {
     id: 'downloader-media',
-    title: '使用 Downloader 下载媒体',
+    title: tr('menuMedia'),
     contexts: ['image', 'video', 'audio'],
   },
 ];
@@ -318,28 +332,28 @@ function setupContextMenus() {
 
 async function handleContextDownload(url, kind) {
   if (!url || !/^https?:\/\//i.test(url)) {
-    await notify('无法下载', `仅支持下载 http/https ${kind}地址`);
+    await notify(tr('notifyCannotDownload'), tr('notifySchemeOnly', { kind }));
     return;
   }
   const filename = filenameFromUrl(url);
   try {
     await submitTask(url, filename);
-    await notify('已添加到 Downloader', `开始下载${kind}：${filename || url}`);
+    await notify(tr('notifyAdded'), tr('notifyStartBody', { kind, n: filename || url }));
     void refreshStatus(true);
   } catch (err) {
     if (err && err.offline) {
-      await notify('Downloader 未运行', '无法连接本地下载服务，请先启动下载管理器。');
+      await notify(tr('notifyNotRunning'), tr('notifyNotRunningStart'));
     } else {
-      await notify('添加任务失败', err && err.message ? err.message : String(err));
+      await notify(tr('notifyAddFailed'), err && err.message ? err.message : String(err));
     }
   }
 }
 
 ext.contextMenus.onClicked.addListener((info) => {
   if (info.menuItemId === 'downloader-link') {
-    void handleContextDownload(info.linkUrl, '链接');
+    void handleContextDownload(info.linkUrl, tr('kindLink'));
   } else if (info.menuItemId === 'downloader-media') {
-    void handleContextDownload(info.srcUrl, '媒体');
+    void handleContextDownload(info.srcUrl, tr('kindMedia'));
   }
 });
 

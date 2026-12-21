@@ -3,6 +3,8 @@
 use downloader_core::application::AppSettings;
 use downloader_core::domain::{TaskSnapshot, TaskState};
 
+use crate::i18n::{Key, Language};
+
 /// 侧边栏分类
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Category {
@@ -15,14 +17,15 @@ pub(crate) enum Category {
 }
 
 impl Category {
-    pub(crate) fn label(self) -> &'static str {
+    /// 分类名称对应的文案键
+    pub(crate) fn key(self) -> Key {
         match self {
-            Category::All => "全部任务",
-            Category::Downloading => "下载中",
-            Category::Completed => "已完成",
-            Category::Paused => "已暂停",
-            Category::Failed => "失败 / 取消",
-            Category::Trash => "回收站",
+            Category::All => Key::CatAll,
+            Category::Downloading => Key::CatDownloading,
+            Category::Completed => Key::CatCompleted,
+            Category::Paused => Key::CatPaused,
+            Category::Failed => Key::CatFailed,
+            Category::Trash => Key::CatTrash,
         }
     }
 
@@ -82,10 +85,20 @@ pub(crate) struct SettingsDialog {
     pub(crate) retry_delay: String,
     pub(crate) limit_kb: String,
     pub(crate) error: String,
+    /// 是否跟随系统语言
+    pub(crate) language_follow_system: bool,
+    /// 选中的界面语言（未跟随系统时生效）
+    pub(crate) language: Language,
 }
 
 impl SettingsDialog {
     pub(crate) fn from_settings(s: &AppSettings) -> Self {
+        let follow = s.language.trim().is_empty();
+        let language = if follow {
+            Language::detect_system()
+        } else {
+            Language::from_code(&s.language).unwrap_or_else(Language::detect_system)
+        };
         Self {
             open: true,
             draft: s.clone(),
@@ -95,15 +108,22 @@ impl SettingsDialog {
             retry_delay: s.retry_delay_secs.to_string(),
             limit_kb: (s.speed_limit_bps / 1024).to_string(),
             error: String::new(),
+            language_follow_system: follow,
+            language,
         }
     }
 
-    /// 把字符串缓存同步回 draft
+    /// 把字符串缓存与语言选择同步回 draft
     pub(crate) fn sync(&mut self) {
         self.draft.connections = self.connections.parse().unwrap_or(8);
         self.draft.max_concurrent_tasks = self.max_tasks.parse().unwrap_or(4);
         self.draft.max_retries = self.max_retries.parse().unwrap_or(0);
         self.draft.retry_delay_secs = self.retry_delay.parse().unwrap_or(2);
         self.draft.speed_limit_bps = self.limit_kb.parse::<u64>().unwrap_or(0) * 1024;
+        self.draft.language = if self.language_follow_system {
+            String::new()
+        } else {
+            self.language.code().to_string()
+        };
     }
 }

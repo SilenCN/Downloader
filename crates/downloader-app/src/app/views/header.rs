@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, CornerRadius, FontId, RichText, Sense, Stroke};
 
+use crate::i18n::Key;
 use crate::theme::Palette;
 
 use super::super::models::{Category, SettingsDialog};
@@ -14,7 +15,7 @@ impl DownloaderApp {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.label(
-                    RichText::new(self.category.label())
+                    RichText::new(self.category_label(self.category))
                         .size(24.0)
                         .strong()
                         .color(p.text),
@@ -25,7 +26,7 @@ impl DownloaderApp {
             });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if primary_button(ui, p, "＋ 新建任务", 36.0).clicked() {
+                if primary_button(ui, p, self.t(Key::NewTask), 36.0).clicked() {
                     self.dialog.open = true;
                     self.dialog.focus_url = true;
                     self.dialog.error.clear();
@@ -34,29 +35,30 @@ impl DownloaderApp {
                             self.facade.get_settings().connections.to_string();
                     }
                 }
-                if neutral_button(ui, p, "◆ 设置", 36.0)
-                    .on_hover_text("连接数、限速、重试、代理等")
+                if neutral_button(ui, p, self.t(Key::Settings), 36.0)
+                    .on_hover_text(self.t(Key::SettingsTip))
                     .clicked()
                 {
                     self.settings_dialog =
                         Some(SettingsDialog::from_settings(&self.facade.get_settings()));
                 }
                 let theme_label = if self.dark_mode {
-                    "☀ 浅色"
+                    self.t(Key::ThemeLight)
                 } else {
-                    "○ 深色"
+                    self.t(Key::ThemeDark)
                 };
                 if neutral_button(ui, p, theme_label, 36.0)
-                    .on_hover_text("切换深色 / 浅色主题")
+                    .on_hover_text(self.t(Key::ThemeTip))
                     .clicked()
                 {
                     self.dark_mode = !self.dark_mode;
                 }
                 if self.category == Category::Trash
-                    && pill_button(ui, p, "清空回收站", p.danger, false, 36.0).clicked()
+                    && pill_button(ui, p, self.t(Key::EmptyTrash), p.danger, false, 36.0).clicked()
                 {
                     let n = self.run_async(self.facade.service().empty_trash());
-                    self.status = format!("已清空 {} 个任务", n.unwrap_or(0));
+                    let n = n.unwrap_or(0).to_string();
+                    self.set_status(Key::StatusTrashCleared, &[&n]);
                 }
             });
         });
@@ -66,12 +68,16 @@ impl DownloaderApp {
     fn category_subtitle(&self) -> String {
         let (total, active, completed, _, _) = self.stats();
         match self.category {
-            Category::All => format!(
-                "共 {} 个任务 · {} 个进行中 · {} 个已完成",
-                total, active, completed
+            Category::All => self.tf(
+                Key::SubAll,
+                &[
+                    &total.to_string(),
+                    &active.to_string(),
+                    &completed.to_string(),
+                ],
             ),
-            Category::Downloading => format!("{} 个任务正在下载或等待开始", active),
-            Category::Completed => format!("{} 个任务已完成，可打开所在文件夹", completed),
+            Category::Downloading => self.tf(Key::SubDownloading, &[&active.to_string()]),
+            Category::Completed => self.tf(Key::SubCompleted, &[&completed.to_string()]),
             Category::Paused => {
                 let n = self
                     .tasks
@@ -80,7 +86,7 @@ impl DownloaderApp {
                         !t.in_trash && t.state == downloader_core::domain::TaskState::Paused
                     })
                     .count();
-                format!("{} 个任务已暂停，可随时继续下载", n)
+                self.tf(Key::SubPaused, &[&n.to_string()])
             }
             Category::Failed => {
                 let n = self
@@ -95,11 +101,11 @@ impl DownloaderApp {
                             )
                     })
                     .count();
-                format!("{} 个任务失败或被取消，支持断点续传", n)
+                self.tf(Key::SubFailed, &[&n.to_string()])
             }
             Category::Trash => {
                 let trash = self.tasks.values().filter(|t| t.in_trash).count();
-                format!("回收站中有 {} 个任务，可恢复或永久删除", trash)
+                self.tf(Key::SubTrash, &[&trash.to_string()])
             }
         }
     }
@@ -112,11 +118,8 @@ impl DownloaderApp {
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let count = self.visible_count();
-                ui.label(
-                    RichText::new(format!("{} 个结果", count))
-                        .size(11.0)
-                        .color(p.text_faint),
-                );
+                let text = self.tf(Key::Results, &[&count.to_string()]);
+                ui.label(RichText::new(text).size(11.0).color(p.text_faint));
             });
         });
     }
@@ -130,13 +133,10 @@ impl DownloaderApp {
         frame.show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("○").size(13.0).color(p.text_faint));
+                let hint = self.t(Key::SearchHint);
                 ui.add(
                     egui::TextEdit::singleline(&mut self.search)
-                        .hint_text(
-                            RichText::new("搜索文件名或链接…")
-                                .size(12.0)
-                                .color(p.text_faint),
-                        )
+                        .hint_text(RichText::new(hint).size(12.0).color(p.text_faint))
                         .desired_width(210.0)
                         .frame(false)
                         .font(FontId::new(12.5, egui::FontFamily::Proportional)),
@@ -147,7 +147,7 @@ impl DownloaderApp {
                             egui::Label::new(RichText::new("×").size(13.0).color(p.text_faint))
                                 .sense(Sense::click()),
                         )
-                        .on_hover_text("清空搜索");
+                        .on_hover_text(self.t(Key::ClearSearch));
                     if clear.clicked() {
                         self.search.clear();
                     }
@@ -163,30 +163,34 @@ impl DownloaderApp {
         }
         ui.add_space(6.0);
         let n = self.selected.len();
+        let selected_text = self.tf(Key::SelectedCount, &[&n.to_string()]);
         ui.label(
-            RichText::new(format!("已选 {} 项", n))
+            RichText::new(selected_text)
                 .size(11.5)
                 .strong()
                 .color(p.accent),
         );
-        if pill_button(ui, p, "‖ 暂停", p.warning, false, 28.0).clicked() {
+        if pill_button(ui, p, self.t(Key::BtnPause), p.warning, false, 28.0).clicked() {
             let ids: Vec<String> = self.selected.iter().cloned().collect();
             self.run_async(self.facade.service().batch_pause(&ids)).ok();
-            self.status = format!("已批量暂停 {} 个任务", n);
+            let n = n.to_string();
+            self.set_status(Key::StatusBatchPause, &[&n]);
         }
-        if pill_button(ui, p, "▶ 继续", p.success, false, 28.0).clicked() {
+        if pill_button(ui, p, self.t(Key::BtnResume), p.success, false, 28.0).clicked() {
             let ids: Vec<String> = self.selected.iter().cloned().collect();
             self.run_async(self.facade.service().batch_resume(&ids))
                 .ok();
-            self.status = format!("已批量继续 {} 个任务", n);
+            let n = n.to_string();
+            self.set_status(Key::StatusBatchResume, &[&n]);
         }
-        if pill_button(ui, p, "移入回收站", p.danger, false, 28.0).clicked() {
+        if pill_button(ui, p, self.t(Key::BatchTrash), p.danger, false, 28.0).clicked() {
             let ids: Vec<String> = self.selected.iter().cloned().collect();
             self.run_async(self.facade.service().batch_trash(&ids)).ok();
-            self.status = format!("已批量移入回收站 {} 个任务", n);
+            let n = n.to_string();
+            self.set_status(Key::StatusBatchTrash, &[&n]);
             self.selected.clear();
         }
-        if neutral_button(ui, p, "取消选择", 28.0).clicked() {
+        if neutral_button(ui, p, self.t(Key::CancelSelection), 28.0).clicked() {
             self.selected.clear();
         }
     }

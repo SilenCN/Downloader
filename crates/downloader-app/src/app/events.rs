@@ -4,6 +4,7 @@ use downloader_core::application::AppEvent;
 use downloader_core::domain::TaskState;
 
 use crate::bridge::UiEvent;
+use crate::i18n::Key;
 
 use super::DownloaderApp;
 
@@ -24,7 +25,8 @@ impl DownloaderApp {
         // 定时处理到点任务
         let n = self.run_async(self.facade.process_scheduled());
         if n > 0 {
-            self.status = format!("已启动 {} 个定时任务", n);
+            let n = n.to_string();
+            self.set_status(Key::StatusScheduledStarted, &[&n]);
         }
     }
 

@@ -4,10 +4,12 @@
 //! 1. 创建持久 tokio 运行时（驱动后台下载与本地 HTTP 服务）
 //! 2. 组装 AppFacade（领域 + 应用 + 基础设施）
 //! 3. 启动本地 HTTP 服务（供浏览器扩展提交任务）
-//! 4. 启动 egui 原生窗口
+//! 4. 按系统/设置解析界面语言并启动 egui 原生窗口
 
 mod app;
 mod bridge;
+mod fonts;
+mod i18n;
 mod theme;
 
 use std::sync::Arc;
@@ -16,8 +18,8 @@ use app::{DownloaderApp, SERVER_PORT};
 use bridge::ChannelSink;
 use downloader_core::application::DownloadConfig;
 use downloader_core::AppFacade;
-use eframe::egui::{FontDefinitions, FontFamily, ViewportBuilder};
-use eframe::egui::text::FontData;
+use eframe::egui::ViewportBuilder;
+use i18n::{Key, Language};
 
 fn main() -> eframe::Result<()> {
     // 1. 持久 tokio 运行时
@@ -72,52 +74,31 @@ fn main() -> eframe::Result<()> {
         }
     });
 
-    // 6. 启动 egui 原生窗口
+    // 6. 界面语言：设置中已保存则用之，否则跟随系统
+    let lang = Language::resolve(&facade.get_settings().language);
+
+    // 7. 启动 egui 原生窗口
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_inner_size([1180.0, 780.0])
             .with_min_inner_size([860.0, 560.0])
-            .with_title("Downloader · 多线程下载管理器")
+            .with_title(i18n::t(lang, Key::WindowTitle))
             .with_icon(load_icon()),
         ..Default::default()
     };
 
     let app = move |cc: &eframe::CreationContext<'_>| {
-        // 注入中文字体：egui 默认字体不含 CJK 字形，需显式加载
-        install_chinese_font(&cc.egui_ctx);
+        // 先安装多语言字体，保证首帧即可正确显示
+        fonts::install(&cc.egui_ctx, lang);
         let facade = Arc::clone(&facade);
         let handle = handle.clone();
         let rx = rx;
-        Ok::<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>>(Box::new(
-            DownloaderApp::new(facade, rx, handle, true),
-        ))
+        let mut app = DownloaderApp::new(facade, rx, handle, true, lang);
+        app.mark_fonts_installed(lang);
+        Ok::<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>>(Box::new(app))
     };
 
     eframe::run_native("Downloader", options, Box::new(app))
-}
-
-/// 注入中文字体到 egui 上下文。
-///
-/// egui 内置字体不含 CJK 字形，中文会显示成方块。这里将打包的
-/// Noto Sans SC 子集字体作为默认字体的首选，覆盖界面与用户文件名。
-fn install_chinese_font(ctx: &eframe::egui::Context) {
-    let font_bytes = include_bytes!("../assets/fonts/NotoSansSC-subset.ttf");
-    let mut fonts = FontDefinitions::default();
-
-    // 插入中文字体数据（Arc<Vec<u8>>）
-    fonts.font_data.insert(
-        "noto_sc".to_owned(),
-        Arc::new(FontData::from_owned(font_bytes.to_vec())),
-    );
-
-    // 放到 Proportional / Monospace 族首位：优先用中文字体渲染，
-    // 缺失的字形（如 emoji）egui 会回退到后续字体。
-    for family in [FontFamily::Proportional, FontFamily::Monospace] {
-        let names = fonts.families.entry(family).or_default();
-        names.insert(0, "noto_sc".to_owned());
-    }
-
-    ctx.set_fonts(fonts);
 }
 
 /// 加载窗口图标（PNG -> egui IconData）

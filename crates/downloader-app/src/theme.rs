@@ -246,18 +246,23 @@ pub fn format_speed(bps: u64) -> String {
     format!("{}/s", format_bytes(bps))
 }
 
-/// 人可读剩余时间
-pub fn format_eta(remaining_bytes: u64, speed_bps: u64) -> String {
+/// 人可读剩余时间（按语言本地化单位）
+pub fn format_eta(lang: crate::i18n::Language, remaining_bytes: u64, speed_bps: u64) -> String {
+    use crate::i18n::{self, Key};
     if speed_bps == 0 {
         return "--".to_string();
     }
     let secs = remaining_bytes / speed_bps;
     if secs < 60 {
-        format!("{} 秒", secs)
+        i18n::tf(lang, Key::EtaSeconds, &[&secs.to_string()])
     } else if secs < 3600 {
-        format!("{} 分 {} 秒", secs / 60, secs % 60)
+        let minutes = (secs / 60).to_string();
+        let seconds = (secs % 60).to_string();
+        i18n::tf(lang, Key::EtaMinutes, &[&minutes, &seconds])
     } else {
-        format!("{} 时 {} 分", secs / 3600, (secs % 3600) / 60)
+        let hours = (secs / 3600).to_string();
+        let minutes = ((secs % 3600) / 60).to_string();
+        i18n::tf(lang, Key::EtaHours, &[&hours, &minutes])
     }
 }
 

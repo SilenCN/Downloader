@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, Align2, CornerRadius, FontId, RichText, Sense, Stroke};
 
+use crate::i18n::{self, Key, Language};
 use crate::theme::{self, Palette};
 
 use super::super::models::SettingsDialog;
@@ -15,6 +16,7 @@ impl DownloaderApp {
         }
         let mut close = false;
         let mut submit = false;
+        let lang = self.lang;
         egui::Window::new("new_task_dialog")
             .title_bar(false)
             .collapsible(false)
@@ -28,12 +30,13 @@ impl DownloaderApp {
                     ui,
                     p,
                     "↓",
-                    "新建下载任务",
-                    "粘贴链接即可开始多线程下载",
+                    i18n::t(lang, Key::DialogNewTitle),
+                    i18n::t(lang, Key::DialogNewSubtitle),
+                    i18n::t(lang, Key::Close),
                     &mut close,
                 );
                 ui.add_space(14.0);
-                self.new_task_form(ui, p, &mut submit, &mut close);
+                self.new_task_form(ui, p, lang, &mut submit, &mut close);
             });
 
         if close {
@@ -49,10 +52,12 @@ impl DownloaderApp {
         &mut self,
         ui: &mut egui::Ui,
         p: &Palette,
+        lang: Language,
         submit: &mut bool,
         close: &mut bool,
     ) {
-        ui.label(RichText::new("下载链接").size(11.5).color(p.text_dim));
+        let t = |key: Key| i18n::t(lang, key);
+        ui.label(RichText::new(t(Key::LabelUrl)).size(11.5).color(p.text_dim));
         ui.add_space(4.0);
         let url_resp = text_input(
             ui,
@@ -75,22 +80,36 @@ impl DownloaderApp {
             let file_w = (total - conn_w - gap).max(140.0);
             ui.vertical(|ui| {
                 ui.set_width(file_w);
-                ui.label(RichText::new("文件名（可选）").size(11.5).color(p.text_dim));
+                ui.label(
+                    RichText::new(t(Key::LabelFileName))
+                        .size(11.5)
+                        .color(p.text_dim),
+                );
                 ui.add_space(4.0);
                 text_input(
                     ui,
                     p,
                     &mut self.dialog.file_name,
-                    "留空则根据链接自动识别",
+                    t(Key::HintFileName),
                     file_w,
                 );
             });
             ui.add_space(gap);
             ui.vertical(|ui| {
                 ui.set_width(conn_w);
-                ui.label(RichText::new("连接数").size(11.5).color(p.text_dim));
+                ui.label(
+                    RichText::new(t(Key::LabelConnections))
+                        .size(11.5)
+                        .color(p.text_dim),
+                );
                 ui.add_space(4.0);
-                text_input(ui, p, &mut self.dialog.connections, "默认 8", conn_w);
+                text_input(
+                    ui,
+                    p,
+                    &mut self.dialog.connections,
+                    t(Key::HintConnections),
+                    conn_w,
+                );
             });
         });
         ui.add_space(12.0);
@@ -99,10 +118,10 @@ impl DownloaderApp {
         ui.horizontal(|ui| {
             ui.checkbox(
                 &mut self.dialog.schedule_enabled,
-                RichText::new("定时下载").size(12.0),
+                RichText::new(t(Key::ScheduleEnabled)).size(12.0),
             );
             ui.label(
-                RichText::new("到达指定时间后自动开始")
+                RichText::new(t(Key::ScheduleHint))
                     .size(10.5)
                     .color(p.text_faint),
             );
@@ -112,7 +131,11 @@ impl DownloaderApp {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(190.0);
-                    ui.label(RichText::new("日期").size(11.0).color(p.text_dim));
+                    ui.label(
+                        RichText::new(t(Key::LabelDate))
+                            .size(11.0)
+                            .color(p.text_dim),
+                    );
                     ui.add_space(4.0);
                     text_input(ui, p, &mut self.dialog.schedule_date, "2026-12-25", 190.0);
                 });
@@ -120,7 +143,7 @@ impl DownloaderApp {
                 ui.vertical(|ui| {
                     ui.set_width(120.0);
                     ui.label(
-                        RichText::new("时间（24 小时制）")
+                        RichText::new(t(Key::LabelTime))
                             .size(11.0)
                             .color(p.text_dim),
                     );
@@ -140,15 +163,15 @@ impl DownloaderApp {
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new("Enter 快速提交 · Esc 关闭")
+                RichText::new(t(Key::DialogKeysHint))
                     .size(10.5)
                     .color(p.text_faint),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if primary_button(ui, p, "开始下载", 34.0).clicked() {
+                if primary_button(ui, p, t(Key::StartDownload), 34.0).clicked() {
                     *submit = true;
                 }
-                if neutral_button(ui, p, "取消", 34.0).clicked() {
+                if neutral_button(ui, p, t(Key::Cancel), 34.0).clicked() {
                     *close = true;
                 }
             });
@@ -173,6 +196,7 @@ impl DownloaderApp {
         let mut close = false;
         let mut save = false;
         let mut reset = false;
+        let lang = self.lang;
         let max_scroll_h = (ctx.screen_rect().height() - 200.0).clamp(220.0, 600.0);
         egui::Window::new("settings_dialog")
             .title_bar(false)
@@ -187,16 +211,17 @@ impl DownloaderApp {
                     ui,
                     p,
                     "◆",
-                    "设置",
-                    "修改后立即生效，并自动保存到本地",
+                    i18n::t(lang, Key::DialogSettingsTitle),
+                    i18n::t(lang, Key::DialogSettingsSubtitle),
+                    i18n::t(lang, Key::Close),
                     &mut close,
                 );
                 ui.add_space(12.0);
                 egui::ScrollArea::vertical()
                     .max_height(max_scroll_h)
-                    .show(ui, |ui| settings_body(ui, p, &mut dialog));
+                    .show(ui, |ui| settings_body(ui, p, lang, &mut dialog));
                 ui.add_space(10.0);
-                settings_footer(ui, p, &mut close, &mut save, &mut reset);
+                settings_footer(ui, p, lang, &mut close, &mut save, &mut reset);
                 if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     close = true;
                 }
@@ -210,8 +235,10 @@ impl DownloaderApp {
             dialog.error.clear();
             dialog.sync();
             match self.facade.update_settings(dialog.draft.clone()) {
-                Ok(_) => {
-                    self.status = "设置已保存并生效".to_string();
+                Ok(updated) => {
+                    let new_lang = Language::resolve(&updated.language);
+                    self.apply_language(new_lang);
+                    self.set_status(Key::StatusSettingsSaved, &[]);
                     dialog.open = false;
                 }
                 Err(e) => dialog.error = e.to_string(),
@@ -234,6 +261,7 @@ fn dialog_header(
     icon: &str,
     title: &str,
     subtitle: &str,
+    close_tip: &str,
     close: &mut bool,
 ) {
     ui.horizontal(|ui| {
@@ -255,7 +283,7 @@ fn dialog_header(
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if icon_button(ui, p, "×", p.text_dim)
-                .on_hover_text("关闭")
+                .on_hover_text(close_tip)
                 .clicked()
             {
                 *close = true;
@@ -277,7 +305,7 @@ fn error_box(ui: &mut egui::Ui, p: &Palette, message: &str) {
 
 // ============ 设置表单 ============
 
-fn settings_body(ui: &mut egui::Ui, p: &Palette, dialog: &mut SettingsDialog) {
+fn settings_body(ui: &mut egui::Ui, p: &Palette, lang: Language, dialog: &mut SettingsDialog) {
     let SettingsDialog {
         draft,
         connections,
@@ -286,41 +314,74 @@ fn settings_body(ui: &mut egui::Ui, p: &Palette, dialog: &mut SettingsDialog) {
         retry_delay,
         limit_kb,
         error,
+        language_follow_system,
+        language,
         ..
     } = dialog;
+    let t = |key: Key| i18n::t(lang, key);
 
     group_frame(ui, p, |ui| {
-        group_title(ui, p, "↓  下载");
-        field_row(ui, p, "保存目录", |ui| {
+        group_title(ui, p, t(Key::GroupDownload));
+        field_row(ui, p, t(Key::FieldLanguage), |ui| {
+            let current = if *language_follow_system {
+                t(Key::LanguageSystem)
+            } else {
+                language.native_name()
+            };
+            egui::ComboBox::from_id_salt("settings_language")
+                .selected_text(RichText::new(current).size(12.0))
+                .width(240.0)
+                .height(380.0)
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(*language_follow_system, t(Key::LanguageSystem))
+                        .clicked()
+                    {
+                        *language_follow_system = true;
+                    }
+                    for candidate in Language::ALL {
+                        let selected = !*language_follow_system && *language == candidate;
+                        if ui
+                            .selectable_label(selected, candidate.native_name())
+                            .clicked()
+                        {
+                            *language_follow_system = false;
+                            *language = candidate;
+                        }
+                    }
+                });
+            hint_text(ui, p, t(Key::HintLanguage));
+        });
+        field_row(ui, p, t(Key::FieldSaveDir), |ui| {
             let w = ui.available_width();
-            path_input(ui, p, &mut draft.save_dir, "下载文件保存位置", w);
+            path_input(ui, p, &mut draft.save_dir, t(Key::HintSaveDir), w);
         });
-        field_row(ui, p, "连接数", |ui| {
+        field_row(ui, p, t(Key::LabelConnections), |ui| {
             text_input(ui, p, connections, "8", 80.0);
-            hint_text(ui, p, "1~32 个线程，越多越快");
+            hint_text(ui, p, t(Key::HintConnectionsSetting));
         });
-        field_row(ui, p, "同时下载任务数", |ui| {
+        field_row(ui, p, t(Key::FieldMaxTasks), |ui| {
             text_input(ui, p, max_tasks, "4", 80.0);
-            hint_text(ui, p, "最多同时进行的任务");
+            hint_text(ui, p, t(Key::HintMaxTasks));
         });
-        field_row(ui, p, "全局限速", |ui| {
+        field_row(ui, p, t(Key::FieldSpeedLimit), |ui| {
             text_input(ui, p, limit_kb, "0", 80.0);
-            hint_text(ui, p, "KB/s，0 表示不限速");
+            hint_text(ui, p, t(Key::HintSpeedLimit));
         });
         ui.horizontal(|ui| {
             ui.add_space(148.0);
             ui.vertical(|ui| {
                 ui.checkbox(
                     &mut draft.sound_on_complete,
-                    RichText::new("下载完成后播放提示音").size(11.5),
+                    RichText::new(t(Key::SoundOnComplete)).size(11.5),
                 );
                 ui.add_space(2.0);
                 ui.checkbox(
                     &mut draft.auto_start,
-                    RichText::new("开机时自动启动").size(11.5),
+                    RichText::new(t(Key::AutoStartSetting)).size(11.5),
                 );
                 ui.label(
-                    RichText::new("登录系统后自动运行，浏览器接管与定时任务保持可用")
+                    RichText::new(t(Key::AutoStartHint))
                         .size(10.5)
                         .color(p.text_faint),
                 );
@@ -330,37 +391,31 @@ fn settings_body(ui: &mut egui::Ui, p: &Palette, dialog: &mut SettingsDialog) {
 
     ui.add_space(10.0);
     group_frame(ui, p, |ui| {
-        group_title(ui, p, "▶  失败重试");
-        field_row(ui, p, "自动重试次数", |ui| {
+        group_title(ui, p, t(Key::GroupRetry));
+        field_row(ui, p, t(Key::FieldMaxRetries), |ui| {
             text_input(ui, p, max_retries, "3", 80.0);
-            hint_text(ui, p, "0 表示不重试");
+            hint_text(ui, p, t(Key::HintMaxRetries));
         });
-        field_row(ui, p, "重试间隔", |ui| {
+        field_row(ui, p, t(Key::FieldRetryDelay), |ui| {
             text_input(ui, p, retry_delay, "2", 80.0);
-            hint_text(ui, p, "秒，重试时沿用断点");
+            hint_text(ui, p, t(Key::HintRetryDelay));
         });
     });
 
     ui.add_space(10.0);
     group_frame(ui, p, |ui| {
-        group_title(ui, p, "◆  网络");
-        field_row(ui, p, "代理服务器", |ui| {
+        group_title(ui, p, t(Key::GroupNetwork));
+        field_row(ui, p, t(Key::FieldProxy), |ui| {
             let w = ui.available_width();
-            text_input(
-                ui,
-                p,
-                &mut draft.proxy,
-                "http://host:port 或 socks5://host:port",
-                w,
-            );
+            text_input(ui, p, &mut draft.proxy, t(Key::HintProxy), w);
         });
         field_row(ui, p, "User-Agent", |ui| {
             let w = ui.available_width();
-            text_input(ui, p, &mut draft.user_agent, "留空使用默认 UA", w);
+            text_input(ui, p, &mut draft.user_agent, t(Key::HintUserAgent), w);
         });
         field_row(ui, p, "Referer", |ui| {
             let w = ui.available_width();
-            text_input(ui, p, &mut draft.referer, "留空不发送 Referer", w);
+            text_input(ui, p, &mut draft.referer, t(Key::HintReferer), w);
         });
     });
 
@@ -409,24 +464,26 @@ fn hint_text(ui: &mut egui::Ui, p: &Palette, text: &str) {
 fn settings_footer(
     ui: &mut egui::Ui,
     p: &Palette,
+    lang: Language,
     close: &mut bool,
     save: &mut bool,
     reset: &mut bool,
 ) {
+    let t = |key: Key| i18n::t(lang, key);
     ui.separator();
     ui.add_space(10.0);
     ui.horizontal(|ui| {
-        if neutral_button(ui, p, "恢复默认", 34.0)
-            .on_hover_text("将表单恢复为默认设置")
+        if neutral_button(ui, p, t(Key::RestoreDefaults), 34.0)
+            .on_hover_text(t(Key::RestoreDefaultsTip))
             .clicked()
         {
             *reset = true;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if primary_button(ui, p, "保存", 34.0).clicked() {
+            if primary_button(ui, p, t(Key::Save), 34.0).clicked() {
                 *save = true;
             }
-            if neutral_button(ui, p, "取消", 34.0).clicked() {
+            if neutral_button(ui, p, t(Key::Cancel), 34.0).clicked() {
                 *close = true;
             }
         });

@@ -3,6 +3,7 @@
 use downloader_core::domain::TaskSnapshot;
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, RichText, Sense, Stroke};
 
+use crate::i18n::Key;
 use crate::theme::{self, Palette};
 
 use super::super::models::Category;
@@ -70,11 +71,8 @@ impl DownloaderApp {
                     self.selected = filtered.iter().map(|t| t.id.clone()).collect();
                 }
             }
-            ui.label(
-                RichText::new(format!("全选 · 共 {} 个任务", filtered.len()))
-                    .size(11.0)
-                    .color(p.text_dim),
-            );
+            let label = self.tf(Key::SelectAll, &[&filtered.len().to_string()]);
+            ui.label(RichText::new(label).size(11.0).color(p.text_dim));
         });
     }
 
@@ -96,9 +94,9 @@ impl DownloaderApp {
                 p,
                 mini_w,
                 h,
-                "进行中",
+                self.t(Key::StatInProgress),
                 &active.to_string(),
-                "活跃任务",
+                self.t(Key::StatActiveTasks),
                 p.info,
             );
             self.render_mini_stat(
@@ -106,9 +104,9 @@ impl DownloaderApp {
                 p,
                 mini_w,
                 h,
-                "已完成",
+                self.t(Key::StatCompleted),
                 &completed.to_string(),
-                "全部完成",
+                self.t(Key::StatAllDone),
                 p.success,
             );
             self.render_mini_stat(
@@ -116,9 +114,9 @@ impl DownloaderApp {
                 p,
                 mini_w,
                 h,
-                "已下载",
+                self.t(Key::StatDownloaded),
                 &theme::format_bytes(total_bytes),
-                "累计流量",
+                self.t(Key::StatCumulative),
                 p.warning,
             );
         });
@@ -149,7 +147,7 @@ impl DownloaderApp {
         painter.text(
             egui::pos2(x0, rect.top() + 17.0),
             Align2::LEFT_TOP,
-            "实时下载速度",
+            self.t(Key::SpeedTitle),
             FontId::new(11.0, egui::FontFamily::Proportional),
             p.text_dim,
         );
@@ -163,7 +161,7 @@ impl DownloaderApp {
         painter.text(
             egui::pos2(x0, rect.bottom() - 16.0),
             Align2::LEFT_BOTTOM,
-            format!("{} 个任务下载中 · 共 {} 个任务", active, total),
+            self.tf(Key::SpeedSub, &[&active.to_string(), &total.to_string()]),
             FontId::new(10.5, egui::FontFamily::Proportional),
             p.text_faint,
         );
@@ -295,21 +293,17 @@ impl DownloaderApp {
             let (icon, title, hint) = if is_trash {
                 (
                     "×",
-                    "回收站是空的",
-                    "被移除的任务会暂时保存在这里，可随时恢复",
+                    self.t(Key::EmptyTrashTitle),
+                    self.t(Key::EmptyTrashHint),
                 )
             } else if has_search {
                 (
                     "○",
-                    "没有找到匹配的任务",
-                    "换个关键词试试，或清空搜索框查看全部任务",
+                    self.t(Key::EmptySearchTitle),
+                    self.t(Key::EmptySearchHint),
                 )
             } else {
-                (
-                    "↓",
-                    "还没有下载任务",
-                    "点击下方按钮新建任务，或安装浏览器扩展自动接管下载（Chrome / Edge / Firefox）",
-                )
+                ("↓", self.t(Key::EmptyTitle), self.t(Key::EmptyHint))
             };
             let (rect, _) = ui.allocate_exact_size(egui::vec2(76.0, 76.0), Sense::hover());
             ui.painter()
@@ -327,7 +321,7 @@ impl DownloaderApp {
             ui.label(RichText::new(hint).size(12.0).color(p.text_dim));
             if !is_trash && !has_search {
                 ui.add_space(18.0);
-                if primary_button(ui, p, "＋ 新建第一个任务", 36.0).clicked() {
+                if primary_button(ui, p, self.t(Key::NewFirstTask), 36.0).clicked() {
                     self.dialog.open = true;
                     self.dialog.focus_url = true;
                     self.dialog.error.clear();
