@@ -202,8 +202,8 @@ cargo test -p downloader-core
 |------|------|--------|--------|
 | Windows | x86_64 | `x86_64-pc-windows-msvc` | windows-latest |
 | Windows | ARM64 | `aarch64-pc-windows-msvc` | windows-latest (交叉编译) |
-| macOS | x86_64 (Intel) | `x86_64-apple-darwin` | macos-14 (交叉编译) |
-| macOS | ARM64 (Apple Silicon) | `aarch64-apple-darwin` | macos-14 |
+| macOS | x86_64 (Intel) | `x86_64-apple-darwin` | macos-15-intel |
+| macOS | ARM64 (Apple Silicon) | `aarch64-apple-darwin` | macos-15 |
 | Linux | x86_64 | `x86_64-unknown-linux-gnu` | ubuntu-22.04 |
 | Linux | ARM64 | `aarch64-unknown-linux-gnu` | ubuntu-24.04-arm |
 
