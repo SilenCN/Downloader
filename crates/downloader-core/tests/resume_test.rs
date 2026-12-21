@@ -18,11 +18,11 @@ use axum::Router;
 use downloader_core::application::ports::{
     EventPublisher, FileWriter, HttpClient, TaskControl, TaskRepository,
 };
-use downloader_core::application::{AppEvent, DownloadConfig, DownloadService};
+use downloader_core::application::{AppEvent, AppSettings, DownloadService, SettingsStore};
 use downloader_core::domain::{
     DownloadTask, SegmentProgress, TaskId, TaskSnapshot, TaskState,
 };
-use downloader_core::infrastructure::{CoreError, ReqwestClient, TokioFileWriter, WatchTaskControl};
+use downloader_core::infrastructure::{CoreError, RateLimiter, ReqwestClient, TokioFileWriter, WatchTaskControl};
 
 const FILE_SIZE: usize = 1000;
 const CONNECTIONS: usize = 4;
@@ -153,11 +153,11 @@ async fn test_resume_from_segment_checkpoint() {
     std::fs::write(&temp_path, &data[0..100]).unwrap();
 
     // 5. 组装服务并把任务放入仓库
-    let config = DownloadConfig {
-        save_dir: save_dir.clone(),
-        connections: CONNECTIONS,
-        max_concurrent_tasks: 4,
-    };
+    let mut test_settings = AppSettings::default();
+    test_settings.save_dir = save_dir.to_string_lossy().into_owned();
+    let settings_path = save_dir.join("settings_resume.json");
+    std::fs::write(&settings_path, serde_json::to_string(&test_settings).unwrap()).unwrap();
+
     let repo: Arc<dyn TaskRepository> = Arc::new(MemRepo {
         tasks: Mutex::new(HashMap::new()),
     });
@@ -169,7 +169,9 @@ async fn test_resume_from_segment_checkpoint() {
         repo,
         Arc::new(NoopEvents) as Arc<dyn EventPublisher>,
         Arc::new(WatchTaskControl::new()) as Arc<dyn TaskControl>,
-        config,
+        Arc::new(SettingsStore::new(settings_path)),
+        Arc::new(RateLimiter::new(0)),
+        None,
     );
 
     // 6. 恢复中断任务

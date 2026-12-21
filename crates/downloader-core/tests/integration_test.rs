@@ -17,7 +17,8 @@ use axum::Router;
 use downloader_core::application::ports::{
     EventPublisher, FileWriter, HttpClient, TaskControl, TaskRepository,
 };
-use downloader_core::application::{AppEvent, DownloadConfig, DownloadService};
+use downloader_core::application::{AppEvent, DownloadService, SettingsStore};
+use downloader_core::infrastructure::RateLimiter;
 use downloader_core::domain::{DownloadTask, TaskId, TaskSnapshot};
 use downloader_core::infrastructure::{
     CoreError, ReqwestClient, TokioFileWriter, WatchTaskControl,
@@ -134,11 +135,11 @@ async fn test_multipart_download_end_to_end() {
     // 2. 组装服务
     let temp_dir = tempfile::tempdir().unwrap();
     let save_dir = temp_dir.path().to_path_buf();
-    let config = DownloadConfig {
-        save_dir: save_dir.clone(),
-        connections: 8,
-        max_concurrent_tasks: 4,
-    };
+
+    let mut test_settings = downloader_core::application::AppSettings::default();
+    test_settings.save_dir = save_dir.to_string_lossy().into_owned();
+    let settings_path = temp_dir.path().join("settings.json");
+    std::fs::write(&settings_path, serde_json::to_string(&test_settings).unwrap()).unwrap();
 
     let http: Arc<dyn HttpClient> = Arc::new(ReqwestClient::new());
     let writer: Arc<dyn FileWriter> = Arc::new(TokioFileWriter);
@@ -147,8 +148,12 @@ async fn test_multipart_download_end_to_end() {
     });
     let events: Arc<dyn EventPublisher> = Arc::new(NoopEvents);
     let control: Arc<dyn TaskControl> = Arc::new(WatchTaskControl::new());
+    let settings = Arc::new(SettingsStore::new(settings_path));
+    let limiter = Arc::new(RateLimiter::new(0)); // 测试不限速
 
-    let service = DownloadService::new(http, writer, repo, events, control, config);
+    let service = DownloadService::new(
+        http, writer, repo, events, control, settings, limiter, None,
+    );
 
     // 3. 创建任务并等待完成
     let snapshot = service

@@ -1,27 +1,96 @@
 //! HttpClient 端口的 reqwest 实现。
+//!
+//! 支持运行时动态更新代理 / User-Agent / Referer，配置变更无需重启。
+
+use std::sync::RwLock;
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
 use futures_util::StreamExt;
-use reqwest::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, RANGE};
-use reqwest::{Client, StatusCode};
+use reqwest::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, RANGE, REFERER};
+use reqwest::{Client, Proxy, StatusCode};
 
 use crate::application::ports::{HttpClient, ResourceMeta};
 use crate::infrastructure::error::CoreError;
 
+const DEFAULT_UA: &str = concat!("DownloaderCore/", env!("CARGO_PKG_VERSION"));
+
 /// 基于 reqwest 的 HTTP 客户端
 pub struct ReqwestClient {
-    client: Client,
+    /// 可重建的客户端（代理变更时替换）
+    client: RwLock<Client>,
+    /// 当前代理字符串
+    proxy: RwLock<String>,
+    /// 自定义 User-Agent（空表示默认）
+    user_agent: RwLock<String>,
+    /// 自定义 Referer（空表示不设置）
+    referer: RwLock<String>,
 }
 
 impl ReqwestClient {
     pub fn new() -> Self {
-        let client = Client::builder()
-            .user_agent(concat!("DownloaderCore/", env!("CARGO_PKG_VERSION")))
-            .pool_max_idle_per_host(16)
-            .build()
-            .expect("构建 HTTP 客户端失败");
-        Self { client }
+        Self {
+            client: RwLock::new(Self::build_client("", DEFAULT_UA)),
+            proxy: RwLock::new(String::new()),
+            user_agent: RwLock::new(String::new()),
+            referer: RwLock::new(String::new()),
+        }
+    }
+
+    fn build_client(proxy: &str, user_agent: &str) -> Client {
+        let mut builder = Client::builder()
+            .user_agent(if user_agent.is_empty() { DEFAULT_UA } else { user_agent })
+            .pool_max_idle_per_host(16);
+        if !proxy.trim().is_empty() {
+            if let Ok(p) = Proxy::all(proxy.trim()) {
+                builder = builder.proxy(p);
+            }
+        }
+        builder.build().expect("构建 HTTP 客户端失败")
+    }
+
+    /// 动态更新代理 / UA / Referer。
+    /// 代理变更会重建 Client；UA 同样重建；Referer 每次请求读取。
+    pub fn configure(&self, proxy: &str, user_agent: &str, referer: &str) {
+        let proxy = proxy.trim().to_string();
+        let user_agent = user_agent.trim().to_string();
+        {
+            let cur_proxy = self.proxy.read().map(|s| s.clone()).unwrap_or_default();
+            let cur_ua = self.user_agent.read().map(|s| s.clone()).unwrap_or_default();
+            if cur_proxy != proxy || cur_ua != user_agent {
+                let client = Self::build_client(&proxy, &user_agent);
+                if let Ok(mut c) = self.client.write() {
+                    *c = client;
+                }
+                if let Ok(mut p) = self.proxy.write() {
+                    *p = proxy;
+                }
+                if let Ok(mut u) = self.user_agent.write() {
+                    *u = user_agent;
+                }
+            }
+        }
+        if let Ok(mut r) = self.referer.write() {
+            *r = referer.trim().to_string();
+        }
+    }
+
+    fn client(&self) -> Client {
+        self.client.read().map(|c| c.clone()).unwrap_or_else(|_| Self::build_client("", DEFAULT_UA))
+    }
+
+    fn referer(&self) -> String {
+        self.referer.read().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    /// 给请求附加 Referer（若设置）
+    fn apply_referer(&self, builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        let referer = self.referer();
+        if referer.is_empty() {
+            builder
+        } else {
+            builder.header(REFERER, referer)
+        }
     }
 }
 
@@ -34,9 +103,9 @@ impl Default for ReqwestClient {
 #[async_trait]
 impl HttpClient for ReqwestClient {
     async fn probe(&self, url: &str) -> Result<ResourceMeta, CoreError> {
+        let client = self.client();
         let response = self
-            .client
-            .head(url)
+            .apply_referer(client.head(url))
             .send()
             .await
             .map_err(|e| CoreError::Http(e.to_string()))?;
@@ -45,9 +114,7 @@ impl HttpClient for ReqwestClient {
         let response = if response.status() == StatusCode::METHOD_NOT_ALLOWED
             || response.status() == StatusCode::NOT_IMPLEMENTED
         {
-            self.client
-                .get(url)
-                .header(RANGE, "bytes=0-0")
+            self.apply_referer(client.get(url).header(RANGE, "bytes=0-0"))
                 .send()
                 .await
                 .map_err(|e| CoreError::Http(e.to_string()))?
@@ -94,10 +161,10 @@ impl HttpClient for ReqwestClient {
             format!("bytes={}-{}", start, end)
         };
 
+        let client = self.client();
+        let builder = client.get(url).header(RANGE, range_value);
         let response = self
-            .client
-            .get(url)
-            .header(RANGE, range_value)
+            .apply_referer(builder)
             .send()
             .await
             .map_err(|e| CoreError::Http(e.to_string()))?;
@@ -119,7 +186,6 @@ impl HttpClient for ReqwestClient {
 
 /// 从 Content-Disposition 中解析文件名
 fn parse_filename(header: &str) -> Option<String> {
-    // 优先处理 filename*=UTF-8''xxx
     if let Some(pos) = header.find("filename*=UTF-8''") {
         let raw = &header[pos + "filename*=UTF-8''".len()..];
         let raw = raw.split(';').next().unwrap_or(raw).trim();
@@ -128,7 +194,6 @@ fn parse_filename(header: &str) -> Option<String> {
             return Some(decoded);
         }
     }
-    // 其次处理 filename="xxx" 或 filename=xxx
     if let Some(pos) = header.find("filename=") {
         let raw = &header[pos + "filename=".len()..];
         let raw = raw
@@ -144,7 +209,6 @@ fn parse_filename(header: &str) -> Option<String> {
     None
 }
 
-/// 简单的百分号解码（UTF-8）
 fn percent_decode(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut result = Vec::with_capacity(bytes.len());
@@ -166,8 +230,8 @@ fn percent_decode(input: &str) -> String {
 fn hex_val(byte: u8) -> Option<u8> {
     match byte {
         b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
+        b'a'..=b'f' => Some(byte as u8 - b'a' + 10),
+        b'A'..=b'F' => Some(byte as u8 - b'A' + 10),
         _ => None,
     }
 }
@@ -190,5 +254,12 @@ mod tests {
             parse_filename("attachment; filename*=UTF-8''%E6%8A%A5%E5%91%8A.pdf"),
             Some("报告.pdf".to_string())
         );
+    }
+
+    #[test]
+    fn configure_accepts_empty_proxy() {
+        let client = ReqwestClient::new();
+        client.configure("", "", "");
+        assert!(client.proxy.read().unwrap().is_empty());
     }
 }

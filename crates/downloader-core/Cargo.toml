@@ -10,7 +10,9 @@ description = "多线程分块下载引擎（领域层 + 应用层 + 基础设�
 # 异步运行时
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "fs", "io-util", "time"] }
 # HTTP 客户端（rustls 避免系统 openssl 依赖）
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "socks"] }
+# 目录定位（默认下载目录）
+dirs = "5"
 # 流处理
 futures-util = "0.3"
 bytes = "1"

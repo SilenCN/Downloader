@@ -15,10 +15,12 @@ pub mod infrastructure;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use application::{DownloadConfig, DownloadService};
+use application::{AppSettings, DownloadConfig, DownloadService, SettingsStore};
+use infrastructure::CoreError;
 use domain::TaskSnapshot;
 use infrastructure::{
-    build_chrome_router, JsonTaskRepository, ReqwestClient, TokioFileWriter, WatchTaskControl,
+    build_chrome_router, JsonTaskRepository, RateLimiter, ReqwestClient, TokioFileWriter,
+    WatchTaskControl,
 };
 use axum::Router;
 
@@ -45,31 +47,58 @@ impl application::ports::EventPublisher for SinkPublisher {
 /// 应用外观：组装所有依赖，供上层使用。
 pub struct AppFacade {
     service: Arc<DownloadService>,
+    settings: Arc<SettingsStore>,
 }
 
 impl AppFacade {
-    /// 创建外观。`data_dir` 用于存放任务元数据 JSON。
+    /// 创建外观。`data_dir` 用于存放任务元数据与设置 JSON。
+    /// `config` 提供首次启动时的默认值（若 settings.json 不存在）。
     pub fn new(
         config: DownloadConfig,
         data_dir: PathBuf,
         sink: Arc<dyn EventSink>,
     ) -> Self {
+        // 设置存储：首次启动时用 config 覆盖默认下载目录/连接数/并发
+        let mut defaults = AppSettings::default();
+        defaults.save_dir = config.save_dir.to_string_lossy().into_owned();
+        defaults.connections = config.connections;
+        defaults.max_concurrent_tasks = config.max_concurrent_tasks;
+        // 先把默认值写入 settings.json（若不存在），再由 SettingsStore 读取
+        let settings_path = data_dir.join("settings.json");
+        if !settings_path.exists() {
+            let _ = std::fs::create_dir_all(&data_dir);
+            let _ = std::fs::write(
+                &settings_path,
+                serde_json::to_string_pretty(&defaults).unwrap_or_default(),
+            );
+        }
+        let settings = Arc::new(SettingsStore::new(settings_path));
+
         let http = Arc::new(ReqwestClient::new());
+        let limiter = Arc::new(RateLimiter::new(settings.speed_limit_bps()));
+        // 应用代理/UA/Referer 与并发/限速初值
+        {
+            let s = settings.get();
+            http.configure(&s.proxy, &s.user_agent, &s.referer);
+        }
+
         let writer = Arc::new(TokioFileWriter);
         let repo = Arc::new(JsonTaskRepository::new(data_dir.join("tasks.json")));
         let control = Arc::new(WatchTaskControl::new());
         let events = Arc::new(SinkPublisher { sink });
 
         let service = Arc::new(DownloadService::new(
-            http,
+            http.clone(),
             writer,
             repo,
             events,
             control,
-            config,
+            Arc::clone(&settings),
+            limiter,
+            Some(http),
         ));
 
-        Self { service }
+        Self { service, settings }
     }
 
     /// 获取下载服务句柄（供本地 HTTP 服务与 UI 共用）
@@ -85,5 +114,22 @@ impl AppFacade {
     /// 应用启动时恢复被中断的任务，返回恢复数量。
     pub async fn resume_interrupted(&self) -> usize {
         self.service.resume_interrupted().await.unwrap_or(0)
+    }
+
+    /// 处理到点的定时任务，返回启动数量。
+    pub async fn process_scheduled(&self) -> usize {
+        self.service.process_scheduled().await.unwrap_or(0)
+    }
+
+    /// 读取当前设置
+    pub fn get_settings(&self) -> AppSettings {
+        self.settings.get()
+    }
+
+    /// 更新设置并立即使其生效（限速、代理、UA、并发）
+    pub fn update_settings(&self, settings: AppSettings) -> Result<AppSettings, CoreError> {
+        let updated = self.settings.update(settings)?;
+        self.service.apply_settings();
+        Ok(updated)
     }
 }

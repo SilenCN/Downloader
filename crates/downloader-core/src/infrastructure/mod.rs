@@ -6,12 +6,14 @@
 //! - `persistence`：基于 JSON 文件的任务仓库
 //! - `control`：基于 tokio::sync::watch 的任务控制
 //! - `server`：基于 axum 的本地 HTTP 服务（Chrome 插件接入）
+//! - `rate_limiter`：全局令牌桶限速器
 
 pub mod control;
 pub mod error;
 pub mod fs;
 pub mod http;
 pub mod persistence;
+pub mod rate_limiter;
 pub mod server;
 
 pub use control::WatchTaskControl;
@@ -19,4 +21,5 @@ pub use error::CoreError;
 pub use fs::TokioFileWriter;
 pub use http::ReqwestClient;
 pub use persistence::JsonTaskRepository;
+pub use rate_limiter::RateLimiter;
 pub use server::build_chrome_router;

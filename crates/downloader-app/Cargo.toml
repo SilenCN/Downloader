@@ -19,3 +19,5 @@ opener = "0.7"
 dirs = "5"
 # 图标加载
 image = "0.25"
+# 定时下载时间处理
+chrono = { version = "0.4", features = ["clock"] }

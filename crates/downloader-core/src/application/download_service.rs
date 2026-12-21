@@ -2,10 +2,11 @@
 //!
 //! 职责：
 //! - 创建任务、探测资源、计算分段
-//! - 并发调度各分段下载（支持断点续传）
-//! - 处理暂停 / 继续 / 取消
+//! - 并发调度各分段下载（支持断点续传、全局限速）
+//! - 处理暂停 / 继续 / 取消 / 失败自动重试
 //! - 统计速度与进度并通过事件发布
-//! - 进程重启后恢复中断的任务
+//! - 进程重启后恢复中断的任务、定时到点自动启动
+//! - 批量操作与回收站
 //!
 //! 它只依赖 `ports` 中的 trait，不认识 reqwest / 磁盘 / egui。
 
@@ -15,24 +16,25 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use chrono::Utc;
 use futures_util::StreamExt;
 
 use crate::application::events::AppEvent;
 use crate::application::ports::{
     EventPublisher, FileWriter, HttpClient, Shared, TaskControl, TaskRepository,
 };
+use crate::application::settings::SettingsStore;
 use crate::domain::segment::Segment;
 use crate::domain::task::{DownloadTask, SegmentProgress, TaskId, TaskSnapshot, TaskState};
 use crate::infrastructure::error::CoreError;
+use crate::infrastructure::rate_limiter::RateLimiter;
+use crate::infrastructure::ReqwestClient;
 
-/// 下载服务配置
+/// 下载服务配置（初始默认值，运行时以 SettingsStore 为准）
 #[derive(Debug, Clone)]
 pub struct DownloadConfig {
-    /// 文件保存目录
     pub save_dir: PathBuf,
-    /// 每个任务的并发连接数
     pub connections: usize,
-    /// 全局同时进行的任务数上限
     pub max_concurrent_tasks: usize,
 }
 
@@ -48,27 +50,24 @@ impl Default for DownloadConfig {
 
 /// 每个运行任务的共享计数与状态
 struct Runtime {
-    /// 已下载字节数（所有分段累加，含恢复前的进度）
     downloaded: Arc<AtomicU64>,
-    /// 取消标记
     cancelled: Arc<AtomicBool>,
-    /// 暂停标记（由 TaskControl 的 watch 通道驱动，这里缓存当前值）
     paused: Arc<AtomicBool>,
-    /// 各分段的实时进度（与任务持久化数据同步）
     segments: Arc<tokio::sync::Mutex<Vec<SegmentProgress>>>,
 }
 
 /// 下载服务
 pub struct DownloadService {
     http: Shared<dyn HttpClient>,
+    /// 可配置 HTTP 客户端句柄（生产环境提供，用于代理/UA/Referer 热更新）
+    http_config: Option<Arc<ReqwestClient>>,
     writer: Shared<dyn FileWriter>,
     repo: Shared<dyn TaskRepository>,
     events: Shared<dyn EventPublisher>,
     control: Shared<dyn TaskControl>,
-    config: DownloadConfig,
-    /// 全局并发闸门
+    settings: Arc<SettingsStore>,
+    limiter: Arc<RateLimiter>,
     semaphore: Arc<tokio::sync::Semaphore>,
-    /// 运行中任务的运行时表
     runtimes: Arc<Mutex<HashMap<TaskId, Arc<Runtime>>>>,
 }
 
@@ -80,68 +79,112 @@ impl DownloadService {
         repo: Shared<dyn TaskRepository>,
         events: Shared<dyn EventPublisher>,
         control: Shared<dyn TaskControl>,
-        config: DownloadConfig,
+        settings: Arc<SettingsStore>,
+        limiter: Arc<RateLimiter>,
+        http_config: Option<Arc<ReqwestClient>>,
     ) -> Self {
-        let permits = config.max_concurrent_tasks.max(1);
+        let permits = settings.get().max_concurrent_tasks.max(1);
         Self {
             http,
+            http_config,
             writer,
             repo,
             events,
             control,
-            config,
+            settings,
+            limiter,
             semaphore: Arc::new(tokio::sync::Semaphore::new(permits)),
             runtimes: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
-    /// 用例：新建并开始一个下载任务
-    pub async fn add_task(
+    /// 应用设置变更：更新 HTTP 配置、限速器、并发闸门
+    pub fn apply_settings(&self) {
+        let s = self.settings.get();
+        if let Some(client) = &self.http_config {
+            client.configure(&s.proxy, &s.user_agent, &s.referer);
+        }
+        self.limiter.set_rate(s.speed_limit_bps);
+        // 并发闸门容量调整（通过增减许可）
+        let desired = s.max_concurrent_tasks.max(1);
+        let current = self.semaphore.available_permits();
+        if desired > current {
+            // SAFETY: add_permits 是安全 API
+            self.semaphore.add_permits(desired - current);
+        } else if current > desired {
+            // 尝试收回多余许可（可能暂时拿不到正在使用的，等任务结束自然回收）
+            let _ = self.semaphore.try_acquire_many((current - desired) as u32);
+        }
+    }
+
+    /// 创建新任务（可选：定时、连接数覆盖）
+    pub async fn add_task_with_options(
         &self,
         url: String,
         file_name: Option<String>,
+        scheduled_at: Option<chrono::DateTime<Utc>>,
+        connections: Option<usize>,
     ) -> Result<TaskSnapshot, CoreError> {
-        // 1. 探测资源
         let meta = self.http.probe(&url).await?;
-
-        // 2. 推导文件名
         let name = file_name
             .filter(|s| !s.trim().is_empty())
             .or_else(|| meta.suggested_name.clone())
             .unwrap_or_else(|| derive_name_from_url(&url));
 
-        // 3. 构造实体
+        let conns = connections.unwrap_or_else(|| self.settings.connections());
         let mut task = DownloadTask::new(
             url,
             name,
-            self.config.save_dir.to_string_lossy().into_owned(),
-            self.config.connections,
+            self.settings.get().save_dir,
+            conns,
         );
         task.total_size = meta.total_size;
-
-        // 4. 初始化分段断点进度
         task.segments = build_segments(task.total_size, task.connections);
 
-        // 5. 落库
-        self.repo.upsert(task.clone())?;
+        // 定时下载：设置状态为 Scheduled，不立即启动
+        if let Some(at) = scheduled_at {
+            if at > Utc::now() {
+                task.state = TaskState::Scheduled;
+                task.scheduled_at = Some(at);
+            }
+        }
 
-        // 6. 生成快照并发布「新增」事件
+        self.repo.upsert(task.clone())?;
         let snapshot = task.snapshot(0);
-        self.events
-            .publish_event(AppEvent::TaskAdded { task: snapshot.clone() });
+        self.events.publish_event(AppEvent::TaskAdded { task: snapshot.clone() });
         self.events.publish_snapshot(snapshot.clone());
 
-        // 7. 启动后台下载
-        self.spawn_download(task);
-
+        if task.state != TaskState::Scheduled {
+            self.spawn_download(task);
+        }
         Ok(snapshot)
     }
 
-    /// 用例：列出所有任务
+    /// 用例：新建并开始一个下载任务（兼容旧调用）
+    pub async fn add_task(
+        &self,
+        url: String,
+        file_name: Option<String>,
+    ) -> Result<TaskSnapshot, CoreError> {
+        self.add_task_with_options(url, file_name, None, None).await
+    }
+
+    /// 用例：列出所有任务（不含回收站）
     pub fn list_tasks(&self) -> Vec<TaskSnapshot> {
         self.repo
             .list()
             .into_iter()
+            .filter(|t| !t.in_trash)
+            .map(|t| t.snapshot(0))
+            .collect()
+    }
+
+    /// 用例：列出回收站任务
+    pub fn list_trash(&self) -> Vec<TaskSnapshot> {
+        self.repo
+            .list()
+            .into_iter()
+            .filter(|t| t.in_trash)
             .map(|t| t.snapshot(0))
             .collect()
     }
@@ -164,19 +207,13 @@ impl DownloadService {
         Ok(())
     }
 
-    /// 用例：继续任务（支持断点续传）。
-    ///
-    /// - 若任务仍在运行（进程内暂停）：发继续信号唤醒等待中的分段。
-    /// - 若进程已重启（无运行时）：从持久化的分段断点重新启动下载。
+    /// 用例：继续任务（支持断点续传）
     pub fn resume_task(&self, id: &TaskId) -> Result<(), CoreError> {
         if let Some(mut task) = self.repo.get(id) {
-            // Paused：暂停后继续；Failed / Cancelled：失败或取消后从断点重试
             if matches!(
                 task.state,
                 TaskState::Paused | TaskState::Failed | TaskState::Cancelled
             ) {
-                // 只有「活跃且未取消」的运行时才能用信号唤醒；
-                // 已取消/失败的运行时即将退出，必须重新启动才能续传。
                 let has_live_runtime = self
                     .runtimes
                     .lock()
@@ -187,13 +224,13 @@ impl DownloadService {
 
                 task.state = TaskState::Downloading;
                 task.error = None;
+                task.retry_count = 0; // 手动续传重置重试计数
                 self.repo.upsert(task.clone())?;
                 self.events.publish_snapshot(task.snapshot(0));
 
                 if has_live_runtime {
                     self.control.resume(id);
                 } else {
-                    // 无活跃运行时：从持久化的分段断点续传
                     self.spawn_download(task);
                 }
             }
@@ -201,13 +238,12 @@ impl DownloadService {
         Ok(())
     }
 
-    /// 用例：取消任务（保留已下载的分段进度，便于之后重试）
+    /// 用例：取消任务（保留已下载的分段进度）
     pub async fn cancel_task(&self, id: &TaskId) -> Result<(), CoreError> {
         if let Some(mut task) = self.repo.get(id) {
-            if !task.state.is_terminal() {
+            if !task.state.is_terminal() && task.state != TaskState::Scheduled {
                 task.state = TaskState::Cancelled;
                 self.repo.upsert(task.clone())?;
-                // 设置运行时取消标记，使各分段下载循环尽快退出
                 if let Some(runtime) = self.runtimes.lock().unwrap().get(id) {
                     runtime.cancelled.store(true, Ordering::Relaxed);
                 }
@@ -218,7 +254,7 @@ impl DownloadService {
         Ok(())
     }
 
-    /// 用例：移除任务记录（不删除已下载文件）
+    /// 用例：移除任务记录（彻底删除，不进回收站）
     pub async fn remove_task(&self, id: &TaskId) -> Result<(), CoreError> {
         self.cancel_task(id).await?;
         self.repo.remove(id)?;
@@ -227,22 +263,141 @@ impl DownloadService {
         Ok(())
     }
 
-    /// 用例：进程启动后恢复所有被中断的任务。
-    ///
-    /// 将 `Downloading` / `Queued` 状态的任务重新调度，从各自的分段断点继续。
-    /// `Paused` 状态由用户显式恢复，不自动继续。
+    // ===== 回收站用例 =====
+
+    /// 移入回收站（先取消运行中的下载）
+    pub async fn move_to_trash(&self, id: &TaskId) -> Result<(), CoreError> {
+        self.cancel_task(id).await?;
+        if let Some(mut task) = self.repo.get(id) {
+            task.in_trash = true;
+            self.repo.upsert(task)?;
+        }
+        Ok(())
+    }
+
+    /// 从回收站恢复
+    pub fn restore_from_trash(&self, id: &TaskId) -> Result<(), CoreError> {
+        if let Some(mut task) = self.repo.get(id) {
+            task.in_trash = false;
+            self.repo.upsert(task)?;
+        }
+        Ok(())
+    }
+
+    /// 清空回收站
+    pub async fn empty_trash(&self) -> Result<usize, CoreError> {
+        let ids: Vec<TaskId> = self.repo.list().into_iter().filter(|t| t.in_trash).map(|t| t.id).collect();
+        for id in &ids {
+            self.repo.remove(id)?;
+            self.control.remove(id);
+            self.events.publish_event(AppEvent::TaskRemoved { id: id.clone() });
+        }
+        Ok(ids.len())
+    }
+
+    // ===== 批量用例 =====
+
+    pub async fn batch_pause(&self, ids: &[TaskId]) -> Result<usize, CoreError> {
+        let mut n = 0;
+        for id in ids {
+            if let Some(t) = self.repo.get(id) {
+                if t.state == TaskState::Downloading {
+                    self.pause_task(id)?;
+                    n += 1;
+                }
+            }
+        }
+        Ok(n)
+    }
+
+    pub async fn batch_resume(&self, ids: &[TaskId]) -> Result<usize, CoreError> {
+        let mut n = 0;
+        for id in ids {
+            if let Some(t) = self.repo.get(id) {
+                if matches!(t.state, TaskState::Paused | TaskState::Failed | TaskState::Cancelled) {
+                    self.resume_task(id)?;
+                    n += 1;
+                }
+            }
+        }
+        Ok(n)
+    }
+
+    pub async fn batch_cancel(&self, ids: &[TaskId]) -> Result<usize, CoreError> {
+        let mut n = 0;
+        for id in ids {
+            let t = self.repo.get(id);
+            if let Some(t) = t {
+                if !t.state.is_terminal() && t.state != TaskState::Scheduled {
+                    self.cancel_task(id).await?;
+                    n += 1;
+                }
+            }
+        }
+        Ok(n)
+    }
+
+    pub async fn batch_trash(&self, ids: &[TaskId]) -> Result<usize, CoreError> {
+        let mut n = 0;
+        for id in ids {
+            if self.repo.get(id).is_some() {
+                self.move_to_trash(id).await?;
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+
+    /// 用例：进程启动后恢复所有被中断的任务，并处理到点的定时任务
     pub async fn resume_interrupted(&self) -> Result<usize, CoreError> {
         let candidates: Vec<DownloadTask> = self
             .repo
             .list()
             .into_iter()
-            .filter(|t| matches!(t.state, TaskState::Downloading | TaskState::Queued))
+            .filter(|t| {
+                !t.in_trash
+                    && matches!(t.state, TaskState::Downloading | TaskState::Queued | TaskState::Scheduled)
+            })
             .collect();
 
         let mut count = 0;
         for mut task in candidates {
+            // 定时任务未到点：保持 Scheduled，不启动
+            if task.state == TaskState::Scheduled {
+                if let Some(at) = task.scheduled_at {
+                    if at > Utc::now() {
+                        continue;
+                    }
+                }
+            }
             task.state = TaskState::Downloading;
+            task.scheduled_at = None;
             self.repo.upsert(task.clone())?;
+            self.spawn_download(task);
+            count += 1;
+        }
+        Ok(count)
+    }
+
+    /// 由 UI 周期性调用：把到点的 Scheduled 任务启动
+    pub async fn process_scheduled(&self) -> Result<usize, CoreError> {
+        let now = Utc::now();
+        let due: Vec<DownloadTask> = self
+            .repo
+            .list()
+            .into_iter()
+            .filter(|t| {
+                !t.in_trash
+                    && t.state == TaskState::Scheduled
+                    && t.scheduled_at.map(|at| at <= now).unwrap_or(false)
+            })
+            .collect();
+        let mut count = 0;
+        for mut task in due {
+            task.state = TaskState::Downloading;
+            task.scheduled_at = None;
+            self.repo.upsert(task.clone())?;
+            self.events.publish_snapshot(task.snapshot(0));
             self.spawn_download(task);
             count += 1;
         }
@@ -258,11 +413,14 @@ impl DownloadService {
         let semaphore = Arc::clone(&self.semaphore);
         let runtimes = Arc::clone(&self.runtimes);
         let control = Arc::clone(&self.control);
-        let save_dir = self.config.save_dir.clone();
+        let limiter = Arc::clone(&self.limiter);
+        let settings = Arc::clone(&self.settings);
+        let save_dir = PathBuf::from(settings.get().save_dir);
 
         tokio::spawn(async move {
             if let Err(err) = Self::run_task(
-                task, http, writer, repo, events, control, semaphore, runtimes, save_dir,
+                task, http, writer, repo, events, control, semaphore, runtimes, limiter, settings,
+                save_dir,
             )
             .await
             {
@@ -271,7 +429,7 @@ impl DownloadService {
         });
     }
 
-    /// 执行单个任务：分段并发下载（可从断点恢复）
+    /// 执行单个任务：分段并发下载（可从断点恢复，支持失败重试）
     #[allow(clippy::too_many_arguments)]
     async fn run_task(
         mut task: DownloadTask,
@@ -282,31 +440,29 @@ impl DownloadService {
         control: Shared<dyn TaskControl>,
         semaphore: Arc<tokio::sync::Semaphore>,
         runtimes: Arc<Mutex<HashMap<TaskId, Arc<Runtime>>>>,
+        limiter: Arc<RateLimiter>,
+        settings: Arc<SettingsStore>,
         save_dir: PathBuf,
     ) -> Result<(), CoreError> {
         let id = task.id.clone();
 
-        // 注册控制信号
         control.create(&id);
-        let receiver = control.subscribe(&id)
+        let receiver = control
+            .subscribe(&id)
             .ok_or_else(|| CoreError::Internal("控制信号注册失败".into()))?;
 
-        // 状态 -> 下载中，保存路径
         task.state = TaskState::Downloading;
         task.save_path = save_dir.join(&task.file_name).to_string_lossy().into_owned();
         task.error = None;
 
-        // 若任务没有分段进度（兼容旧数据），重新构建
         if task.segments.is_empty() {
             task.segments = build_segments(task.total_size, task.connections);
         }
 
-        // 计算已下载总量（含恢复前的进度）
         let resumed_downloaded: u64 = task.segments.iter().map(|s| s.downloaded).sum();
         task.downloaded = resumed_downloaded;
         repo.upsert(task.clone())?;
 
-        // 准备运行时计数
         let runtime = Arc::new(Runtime {
             downloaded: Arc::new(AtomicU64::new(resumed_downloaded)),
             cancelled: Arc::new(AtomicBool::new(false)),
@@ -315,12 +471,10 @@ impl DownloadService {
         });
         runtimes.lock().unwrap().insert(id.clone(), Arc::clone(&runtime));
 
-        // 准备文件（不截断，保留断点数据）
         let save_path = PathBuf::from(&task.save_path);
         let temp_path = save_path.with_extension("downloading");
         writer.prepare(&temp_path, task.total_size).await?;
 
-        // 启动速度采样器
         let speed_handle = Self::spawn_speed_reporter(
             id.clone(),
             Arc::clone(&runtime),
@@ -328,65 +482,90 @@ impl DownloadService {
             Arc::clone(&events),
         );
 
-        // 并发下载各分段（跳过已完成的分段）
-        let mut results = Vec::new();
-        for segment in task.segments.clone() {
-            if segment.is_complete() {
-                continue;
+        // 并发下载各分段，失败时按配置自动重试（断点从 runtime.segments 继续）
+        let max_retries = settings.max_retries();
+        let retry_delay = settings.retry_delay_secs();
+        let mut first_error: Option<CoreError>;
+
+        loop {
+            let mut results = Vec::new();
+            let current_segments = runtime.segments.lock().await.clone();
+            for segment in current_segments {
+                if segment.is_complete() {
+                    continue;
+                }
+                let permit = semaphore
+                    .clone()
+                    .acquire_owned()
+                    .await
+                    .map_err(|e| CoreError::Internal(e.to_string()))?;
+                let http = Arc::clone(&http);
+                let writer = Arc::clone(&writer);
+                let runtime = Arc::clone(&runtime);
+                let limiter = Arc::clone(&limiter);
+                let url = task.url.clone();
+                let temp_path = temp_path.clone();
+                let mut receiver = receiver.clone();
+                let handle = tokio::spawn(async move {
+                    let _permit = permit;
+                    Self::download_segment(
+                        &url, segment, &temp_path, http, writer, runtime, limiter, &mut receiver,
+                    )
+                    .await
+                });
+                results.push(handle);
             }
 
-            let permit = semaphore
-                .clone()
-                .acquire_owned()
-                .await
-                .map_err(|e| CoreError::Internal(e.to_string()))?;
-
-            let http = Arc::clone(&http);
-            let writer = Arc::clone(&writer);
-            let runtime = Arc::clone(&runtime);
-            let url = task.url.clone();
-            let temp_path = temp_path.clone();
-            let mut receiver = receiver.clone();
-
-            let handle = tokio::spawn(async move {
-                let _permit = permit;
-                Self::download_segment(
-                    &url, segment, &temp_path, http, writer, runtime, &mut receiver,
-                )
-                .await
-            });
-            results.push(handle);
-        }
-
-        // 等待所有分段完成
-        let mut first_error: Option<CoreError> = None;
-        for handle in results {
-            match handle.await {
-                Ok(Ok(())) => {}
-                Ok(Err(e)) => {
-                    if first_error.is_none() {
-                        first_error = Some(e);
+            first_error = None;
+            for handle in results {
+                match handle.await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(e)) => {
+                        if first_error.is_none() {
+                            first_error = Some(e);
+                        }
                     }
-                }
-                Err(e) => {
-                    if first_error.is_none() {
-                        first_error = Some(CoreError::Internal(e.to_string()));
+                    Err(e) => {
+                        if first_error.is_none() {
+                            first_error = Some(CoreError::Internal(e.to_string()));
+                        }
                     }
                 }
             }
+
+            // 成功或被取消：跳出重试循环
+            if first_error.is_none() || runtime.cancelled.load(Ordering::Relaxed) {
+                break;
+            }
+
+            // 重试次数耗尽：跳出，交给下方标记为 Failed
+            if task.retry_count >= max_retries {
+                break;
+            }
+
+            task.retry_count += 1;
+            let err = first_error.clone().unwrap();
+            task.error = Some(format!("{}（第 {} 次重试中…）", err, task.retry_count));
+            // 同步进度到 repo 并发布快照
+            {
+                let segs = runtime.segments.lock().await.clone();
+                task.segments = segs;
+                task.downloaded = runtime.downloaded.load(Ordering::Relaxed);
+            }
+            let _ = repo.upsert(task.clone());
+            events.publish_snapshot(task.snapshot(0));
+            tokio::time::sleep(Duration::from_secs(retry_delay)).await;
         }
 
-        // 停止速度采样
         speed_handle.abort();
 
-        // 同步最终下载量与分段进度
         let final_segments = runtime.segments.lock().await.clone();
         task.segments = final_segments.clone();
         task.downloaded = runtime.downloaded.load(Ordering::Relaxed);
         let was_cancelled = runtime.cancelled.load(Ordering::Relaxed);
 
         if let Some(err) = first_error {
-            // 失败：保留临时文件与分段进度，便于重试续传
+            // 重试已耗尽（或被取消打断）：标记为失败
             task.state = TaskState::Failed;
             task.error = Some(err.to_string());
             let snapshot = task.snapshot(0);
@@ -397,12 +576,10 @@ impl DownloadService {
             });
             events.publish_snapshot(snapshot);
         } else if was_cancelled {
-            // 取消：保留进度与临时文件
             task.state = TaskState::Cancelled;
             repo.upsert(task.clone())?;
             events.publish_snapshot(task.snapshot(0));
         } else {
-            // 成功：重命名临时文件为最终文件
             writer.finalize(&temp_path, &save_path).await?;
             task.state = TaskState::Completed;
             task.error = None;
@@ -415,9 +592,11 @@ impl DownloadService {
                 task: snapshot.clone(),
             });
             events.publish_snapshot(snapshot);
+            if settings.sound_on_complete() {
+                play_completion_sound();
+            }
         }
 
-        // 仅当 map 中的运行时仍是自己时才移除，避免误删续传后新建的运行时
         {
             let mut guard = runtimes.lock().unwrap();
             if guard.get(&id).map(|rt| Arc::ptr_eq(rt, &runtime)).unwrap_or(false) {
@@ -428,7 +607,7 @@ impl DownloadService {
         Ok(())
     }
 
-    /// 下载单个分段：从 `segment.next_offset()` 处继续，处理暂停/取消，按偏移写入
+    /// 下载单个分段：从 next_offset 继续，限速，处理暂停/取消
     async fn download_segment(
         url: &str,
         segment: SegmentProgress,
@@ -436,17 +615,17 @@ impl DownloadService {
         http: Shared<dyn HttpClient>,
         writer: Shared<dyn FileWriter>,
         runtime: Arc<Runtime>,
+        limiter: Arc<RateLimiter>,
         receiver: &mut tokio::sync::watch::Receiver<bool>,
     ) -> Result<(), CoreError> {
         let mut offset = segment.next_offset();
         if segment.end != u64::MAX && offset > segment.end {
-            return Ok(()); // 已完成
+            return Ok(());
         }
 
         let mut stream = http.stream_range(url, offset, segment.end).await?;
 
         while let Some(chunk) = stream.next().await {
-            // 检查控制状态
             loop {
                 if runtime.cancelled.load(Ordering::Relaxed) {
                     return Ok(());
@@ -456,7 +635,6 @@ impl DownloadService {
                 if !is_paused {
                     break;
                 }
-                // 等待状态变化（继续或取消）
                 if receiver.changed().await.is_err() {
                     return Ok(());
                 }
@@ -466,12 +644,15 @@ impl DownloadService {
             if data.is_empty() {
                 break;
             }
+
+            // 全局限速：写入前等待令牌
+            limiter.acquire(data.len()).await;
+
             writer.write_at(path, offset, &data).await?;
             let len = data.len() as u64;
             offset += len;
             runtime.downloaded.fetch_add(len, Ordering::Relaxed);
 
-            // 更新该分段的断点进度
             {
                 let mut segs = runtime.segments.lock().await;
                 if let Some(seg) = segs.iter_mut().find(|s| s.index == segment.index) {
@@ -479,7 +660,6 @@ impl DownloadService {
                 }
             }
 
-            // 未知大小的分段以 u64::MAX 为 end，遇到流结束即可
             if segment.end == u64::MAX {
                 continue;
             }
@@ -490,7 +670,7 @@ impl DownloadService {
         Ok(())
     }
 
-    /// 启动速度采样器：每 500ms 计算速度、持久化断点进度并发布快照
+    /// 速度采样器：每 500ms 计算速度、持久化断点、发布快照
     fn spawn_speed_reporter(
         id: TaskId,
         runtime: Arc<Runtime>,
@@ -511,13 +691,11 @@ impl DownloadService {
                 if let Some(mut task) = repo.get(&id) {
                     if task.state == TaskState::Downloading {
                         task.downloaded = current;
-                        // 持久化分段断点进度
                         task.segments = runtime.segments.lock().await.clone();
                         let _ = repo.upsert(task.clone());
                         events.publish_snapshot(task.snapshot(speed));
                     }
                 }
-
                 if runtime.cancelled.load(Ordering::Relaxed) {
                     break;
                 }
@@ -533,7 +711,6 @@ fn build_segments(total_size: Option<u64>, connections: usize) -> Vec<SegmentPro
             .iter()
             .map(SegmentProgress::new)
             .collect(),
-        // 未知大小：单连接流式下载
         _ => vec![SegmentProgress {
             index: 0,
             start: 0,
@@ -551,6 +728,36 @@ fn derive_name_from_url(url: &str) -> String {
         "download".to_string()
     } else {
         name.to_string()
+    }
+}
+
+/// 播放完成提示音（跨平台，失败静默忽略）
+fn play_completion_sound() {
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+        let _ = Command::new("powershell")
+            .args(["-c", "[console]::beep(880,200)"])
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::Command;
+        let _ = Command::new("afplay")
+            .arg("/System/Library/Sounds/Ping.aiff")
+            .spawn();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::process::Command;
+        // 优先 paplay，其次 beep，均失败则静默
+        if Command::new("paplay")
+            .arg("/usr/share/sounds/freedesktop/stereo/complete.oga")
+            .spawn()
+            .is_err()
+        {
+            let _ = Command::new("beep").spawn();
+        }
     }
 }
 

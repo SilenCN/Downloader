@@ -19,6 +19,8 @@ pub enum TaskState {
     /// 排队中（刚创建）
     #[default]
     Queued,
+    /// 定时等待中（到点自动开始）
+    Scheduled,
     /// 下载中
     Downloading,
     /// 已暂停
@@ -36,12 +38,29 @@ impl TaskState {
     pub fn is_terminal(self) -> bool {
         matches!(self, TaskState::Completed | TaskState::Cancelled)
     }
+
+    /// 是否为活动状态（进行中/排队/定时/暂停）
+    pub fn is_active(self) -> bool {
+        matches!(
+            self,
+            TaskState::Downloading | TaskState::Queued | TaskState::Scheduled | TaskState::Paused
+        )
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TaskState::Queued => "排队中",
+            TaskState::Scheduled => "定时等待",
+            TaskState::Downloading => "下载中",
+            TaskState::Paused => "已暂停",
+            TaskState::Completed => "已完成",
+            TaskState::Failed => "失败",
+            TaskState::Cancelled => "已取消",
+        }
+    }
 }
 
 /// 单个分段的断点进度。
-///
-/// 由于分段内是顺序写入的，已下载部分一定是 `[start, start+downloaded)` 连续区间，
-/// 因此只需记录一个游标即可精确恢复。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SegmentProgress {
     pub index: usize,
@@ -72,7 +91,7 @@ impl SegmentProgress {
     /// 该分段是否已完成
     pub fn is_complete(&self) -> bool {
         if self.end == u64::MAX {
-            return false; // 未知大小，只能由流结束判定
+            return false;
         }
         self.next_offset() > self.end
     }
@@ -101,6 +120,17 @@ pub struct DownloadTask {
     pub error: Option<String>,
     /// 各分段的断点进度（断点续传的关键持久化数据）
     pub segments: Vec<SegmentProgress>,
+
+    // ===== IDM 风格增强字段（均带默认值，兼容旧数据） =====
+    /// 是否位于回收站
+    #[serde(default)]
+    pub in_trash: bool,
+    /// 已自动重试次数
+    #[serde(default)]
+    pub retry_count: u32,
+    /// 定时开始时间（Some 表示等待到点自动下载）
+    #[serde(default)]
+    pub scheduled_at: Option<DateTime<Utc>>,
 }
 
 impl DownloadTask {
@@ -129,6 +159,9 @@ impl DownloadTask {
             connections: connections.max(1),
             error: None,
             segments: Vec::new(),
+            in_trash: false,
+            retry_count: 0,
+            scheduled_at: None,
         }
     }
 
@@ -154,6 +187,10 @@ impl DownloadTask {
             state: self.state,
             error: self.error.clone(),
             created_at: self.created_at,
+            connections: self.connections,
+            in_trash: self.in_trash,
+            retry_count: self.retry_count,
+            scheduled_at: self.scheduled_at,
         }
     }
 }
@@ -174,6 +211,16 @@ pub struct TaskSnapshot {
     pub state: TaskState,
     pub error: Option<String>,
     pub created_at: DateTime<Utc>,
+
+    // ===== IDM 风格增强字段 =====
+    #[serde(default)]
+    pub connections: usize,
+    #[serde(default)]
+    pub in_trash: bool,
+    #[serde(default)]
+    pub retry_count: u32,
+    #[serde(default)]
+    pub scheduled_at: Option<DateTime<Utc>>,
 }
 
 #[cfg(test)]
@@ -183,7 +230,7 @@ mod tests {
     #[test]
     fn progress_is_clamped_and_handles_unknown_size() {
         let mut task = DownloadTask::new("https://x/y", "y", "/tmp", 8);
-        assert_eq!(task.progress(), 0.0); // 未知大小
+        assert_eq!(task.progress(), 0.0);
         task.total_size = Some(100);
         task.downloaded = 40;
         assert!((task.progress() - 0.4).abs() < 1e-9);
@@ -195,6 +242,14 @@ mod tests {
     fn connections_at_least_one() {
         let task = DownloadTask::new("https://x/y", "y", "/tmp", 0);
         assert_eq!(task.connections, 1);
+    }
+
+    #[test]
+    fn new_task_has_idm_defaults() {
+        let task = DownloadTask::new("https://x/y", "y", "/tmp", 8);
+        assert!(!task.in_trash);
+        assert_eq!(task.retry_count, 0);
+        assert!(task.scheduled_at.is_none());
     }
 
     #[test]

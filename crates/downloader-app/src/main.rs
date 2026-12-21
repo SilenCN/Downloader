@@ -75,8 +75,8 @@ fn main() -> eframe::Result<()> {
     // 6. 启动 egui 原生窗口
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
-            .with_inner_size([1000.0, 680.0])
-            .with_min_inner_size([720.0, 480.0])
+            .with_inner_size([1180.0, 780.0])
+            .with_min_inner_size([860.0, 560.0])
             .with_title("Downloader · 多线程下载管理器")
             .with_icon(load_icon()),
         ..Default::default()
