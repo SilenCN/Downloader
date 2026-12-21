@@ -1,0 +1,36 @@
+[package]
+name = "downloader-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "多线程分块下载引擎（领域层 + 应用层 + 基础设施层），不依赖任何 GUI 框架"
+
+[dependencies]
+# 异步运行时
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "fs", "io-util", "time"] }
+# HTTP 客户端（rustls 避免系统 openssl 依赖）
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+# 流处理
+futures-util = "0.3"
+bytes = "1"
+# 序列化
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# 错误类型
+thiserror = "2"
+# async trait（使异步 trait 对象安全）
+async-trait = "0.1"
+# ID 生成
+uuid = { version = "1", features = ["v4", "serde"] }
+# 时间
+chrono = { version = "0.4", features = ["serde"] }
+# 本地 HTTP 服务（Chrome 插件接入）
+axum = "0.8"
+tower-http = { version = "0.6", features = ["cors"] }
+# 日志
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+tempfile = "3"

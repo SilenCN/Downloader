@@ -1,0 +1,21 @@
+[package]
+name = "downloader-app"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "基于 egui 的原生桌面下载管理器"
+
+[dependencies]
+downloader-core = { path = "../downloader-core" }
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+egui = "0.31"
+# 本地 HTTP 服务运行时
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+axum = "0.8"
+# 打开文件夹/文件
+opener = "0.7"
+# 目录
+dirs = "5"
+# 图标加载
+image = "0.25"
