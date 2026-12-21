@@ -309,10 +309,22 @@ fn settings_body(ui: &mut egui::Ui, p: &Palette, dialog: &mut SettingsDialog) {
         });
         ui.horizontal(|ui| {
             ui.add_space(148.0);
-            ui.checkbox(
-                &mut draft.sound_on_complete,
-                RichText::new("下载完成后播放提示音").size(11.5),
-            );
+            ui.vertical(|ui| {
+                ui.checkbox(
+                    &mut draft.sound_on_complete,
+                    RichText::new("下载完成后播放提示音").size(11.5),
+                );
+                ui.add_space(2.0);
+                ui.checkbox(
+                    &mut draft.auto_start,
+                    RichText::new("开机时自动启动").size(11.5),
+                );
+                ui.label(
+                    RichText::new("登录系统后自动运行，浏览器接管与定时任务保持可用")
+                        .size(10.5)
+                        .color(p.text_faint),
+                );
+            });
         });
     });
 

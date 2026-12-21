@@ -118,6 +118,16 @@ impl DownloaderApp {
         self.selected.remove(&id);
     }
 
+    /// 切换开机自启动（状态栏开关与设置面板共用同一持久化设置）
+    pub(crate) fn toggle_auto_start(&mut self) {
+        let target = !self.facade.auto_start_enabled();
+        match self.facade.set_auto_start(target) {
+            Ok(true) => self.status = "已开启开机自动启动".to_string(),
+            Ok(false) => self.status = "已关闭开机自动启动".to_string(),
+            Err(e) => self.status = format!("开机启动设置失败: {}", e),
+        }
+    }
+
     pub(crate) fn open_folder(&mut self, path: &str) {
         let folder = std::path::Path::new(path)
             .parent()

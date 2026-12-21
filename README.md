@@ -16,6 +16,7 @@
 - 🔎 **搜索与分类筛选**：按全部 / 下载中 / 已完成 / 已暂停 / 失败 / 回收站筛选，支持关键词搜索
 - 🧩 **多浏览器扩展接管**：提供 Chromium 系（Chrome / Edge / Brave / Opera / Vivaldi / Arc / 360 / QQ 等）与 Firefox 两套扩展；自动接管下载、支持右键下载链接与媒体，离线时保留浏览器原生下载
 - 💾 **任务持久化**：任务列表与设置本地保存，重启后恢复
+- 🚀 **开机自启动**：随系统登录自动启动，底部状态栏实时显示开关状态并支持一键切换（Linux XDG Autostart / macOS LaunchAgent / Windows 注册表）
 - 🌍 **全平台**：支持 Windows / macOS / Linux 的 x86_64 与 ARM64
 
 ## 界面预览
@@ -49,6 +50,7 @@
 | 批量操作 | ✅ | ✅ 多选后批量暂停 / 继续 / 移入回收站 |
 | 回收站（恢复 / 永久删除） | ❌（IDM 为确认删除） | ✅ 移入回收站、恢复、永久删除、清空 |
 | 完成提示音 | ✅ | ✅ |
+| 开机自启动 | ✅ | ✅ 设置面板开关 + 状态栏显示与一键切换 |
 | 统计与速度曲线 | ✅ | ✅ 任务统计卡片 + 实时速度曲线 |
 | 浏览器接管 | ✅ 浏览器扩展 | ✅ Chromium 系 + Firefox 扩展，自动接管与右键下载 |
 | 文件夹抓取 / 站点抓取 | ✅ | ❌ 暂未实现 |
@@ -73,7 +75,7 @@
 
 - **领域层** `domain/`：任务实体、状态机、分段值对象、`SegmentProgress` 断点进度，零框架依赖
 - **应用层** `application/`：用例编排（下载 / 批量 / 回收站 / 计划任务）、设置中心 `settings.rs`，通过 `ports`（trait）依赖基础设施，可独立测试。其中 `download_service/` 按职责拆分为：`mod.rs`（服务状态与用例入口）、`transfer.rs`（后台分段传输、断点续传、重试、速度上报）、`util.rs`（分段计算、文件名推导、提示音等无状态工具）
-- **基础设施层** `infrastructure/`：HTTP 客户端（代理 / UA / Referer）、令牌桶限速器 `rate_limiter.rs`、文件写入、JSON 持久化、axum 本地服务
+- **基础设施层** `infrastructure/`：HTTP 客户端（代理 / UA / Referer）、令牌桶限速器 `rate_limiter.rs`、开机自启动 `autostart.rs`、文件写入、JSON 持久化、axum 本地服务
 - **表现层** `crates/downloader-app/`：egui 原生界面（侧边栏分类、统计卡片、速度曲线、任务卡片、设置面板），通过 `EventSink` 接收事件，通过 `AppFacade` 调用用例。`app.rs` 为控制器（状态 / 生命周期 / 顶层布局），`app/` 下按职责拆分：`models.rs`（UI 状态模型）、`actions.rs`（用例转发）、`events.rs`（事件与统计）、`views/`（侧边栏 / 工具栏 / 主面板 / 任务卡片 / 弹窗 / 通用组件）
 
 核心库 `downloader-core` 不依赖任何 GUI 框架，可独立编译与单元测试。
@@ -109,7 +111,7 @@ Downloader/
 │   │       │       ├── mod.rs        # 服务状态与用例入口
 │   │       │       ├── transfer.rs   # 分段传输 / 重试 / 速度上报
 │   │       │       └── util.rs       # 分段计算、文件名推导、提示音
-│   │       └── infrastructure/   # reqwest/fs/json/axum/control
+│   │       └── infrastructure/   # reqwest/fs/json/axum/control/autostart
 │   └── downloader-app/           # egui 原生桌面应用
 │       └── src/
 │           ├── main.rs           # 入口：组装依赖、启动服务与窗口
@@ -223,6 +225,25 @@ python3 browser-extension/build.py --zip    # 额外生成 dist/downloader-exten
 ```
 
 `chrome-extension/` 与 `firefox-extension/` 是构建产物（已提交，可直接加载）。
+
+## 开机启动
+
+在「设置 → 下载 → 开机时自动启动」中勾选，或直接点击底部状态栏右侧的「开机启动」指示即可切换：
+
+| 状态栏显示 | 含义 |
+|-----------|------|
+| `● 开机启动`（绿色） | 已开启，点击关闭 |
+| `○ 开机启动`（灰色） | 已关闭，点击开启 |
+
+不同平台写入的自启项：
+
+| 平台 | 位置 |
+|------|------|
+| Linux / BSD | `~/.config/autostart/downloader.desktop`（遵循 `XDG_CONFIG_HOME`，XDG Autostart 规范） |
+| macOS | `~/Library/LaunchAgents/com.downloader.app.plist`（LaunchAgent，`RunAtLoad`） |
+| Windows | 注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `Downloader` 值 |
+
+自启项指向当前可执行文件；程序每次启动时会在已开启状态下自动刷新路径（例如安装目录变化后无需手动修改），关闭开关会同步删除对应自启项。
 
 ## API
 

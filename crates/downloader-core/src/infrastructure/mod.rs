@@ -7,7 +7,9 @@
 //! - `control`：基于 tokio::sync::watch 的任务控制
 //! - `server`：基于 axum 的本地 HTTP 服务（浏览器扩展接入）
 //! - `rate_limiter`：全局令牌桶限速器
+//! - `autostart`：各平台开机自启动项（XDG / LaunchAgent / 注册表）
 
+pub mod autostart;
 pub mod control;
 pub mod error;
 pub mod fs;

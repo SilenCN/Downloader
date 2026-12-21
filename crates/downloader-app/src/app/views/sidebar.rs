@@ -23,7 +23,11 @@ impl DownloaderApp {
         }
         ui.horizontal(|ui| {
             if !self.sidebar_collapsed {
-                ui.label(RichText::new("v0.2.0").size(10.0).color(p.text_faint));
+                ui.label(
+                    RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
+                        .size(10.0)
+                        .color(p.text_faint),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if icon_button(ui, p, "«", p.text_dim)
                         .on_hover_text("折叠侧边栏")

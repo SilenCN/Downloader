@@ -19,8 +19,8 @@ use application::{AppSettings, DownloadConfig, DownloadService, SettingsStore};
 use infrastructure::CoreError;
 use domain::TaskSnapshot;
 use infrastructure::{
-    build_extension_router, JsonTaskRepository, RateLimiter, ReqwestClient, TokioFileWriter,
-    WatchTaskControl,
+    autostart, build_extension_router, JsonTaskRepository, RateLimiter, ReqwestClient,
+    TokioFileWriter, WatchTaskControl,
 };
 use axum::Router;
 
@@ -73,6 +73,12 @@ impl AppFacade {
             );
         }
         let settings = Arc::new(SettingsStore::new(settings_path));
+        // 已开启开机启动时，刷新自启项以匹配当前可执行文件路径（如程序被移动）
+        if settings.auto_start() {
+            if let Err(e) = autostart::sync(true) {
+                eprintln!("[Downloader] 更新开机启动项失败: {}", e);
+            }
+        }
 
         let http = Arc::new(ReqwestClient::new());
         let limiter = Arc::new(RateLimiter::new(settings.speed_limit_bps()));
@@ -126,10 +132,44 @@ impl AppFacade {
         self.settings.get()
     }
 
-    /// 更新设置并立即使其生效（限速、代理、UA、并发）
+    /// 更新设置并立即使其生效（限速、代理、UA、并发、开机启动）
     pub fn update_settings(&self, settings: AppSettings) -> Result<AppSettings, CoreError> {
-        let updated = self.settings.update(settings)?;
+        let prev = self.settings.get();
+        let auto_start_changed = settings.auto_start != prev.auto_start;
+        // 先落地系统自启项，失败则不保存设置，保持两边一致
+        if auto_start_changed {
+            autostart::set_enabled(settings.auto_start)?;
+        }
+        let updated = match self.settings.update(settings) {
+            Ok(updated) => updated,
+            Err(e) => {
+                if auto_start_changed {
+                    let _ = autostart::set_enabled(prev.auto_start);
+                }
+                return Err(e);
+            }
+        };
         self.service.apply_settings();
         Ok(updated)
+    }
+
+    /// 当前是否开启开机自启动（以设置项为准，启动时会同步系统自启项）
+    pub fn auto_start_enabled(&self) -> bool {
+        self.settings.auto_start()
+    }
+
+    /// 切换开机自启动，返回切换后的状态
+    pub fn set_auto_start(&self, enabled: bool) -> Result<bool, CoreError> {
+        let mut settings = self.settings.get();
+        if settings.auto_start == enabled {
+            // 状态未变：仍刷新一次系统项，避免自启文件被外部删除
+            if enabled {
+                autostart::set_enabled(true)?;
+            }
+            return Ok(enabled);
+        }
+        settings.auto_start = enabled;
+        self.update_settings(settings)?;
+        Ok(enabled)
     }
 }

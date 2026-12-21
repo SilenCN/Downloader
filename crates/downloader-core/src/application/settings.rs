@@ -33,6 +33,9 @@ pub struct AppSettings {
     pub user_agent: String,
     /// 自定义 Referer，空表示不设置
     pub referer: String,
+    /// 是否随系统开机自动启动
+    #[serde(default)]
+    pub auto_start: bool,
 }
 
 impl Default for AppSettings {
@@ -53,6 +56,7 @@ impl Default for AppSettings {
             proxy: String::new(),
             user_agent: String::new(),
             referer: String::new(),
+            auto_start: false,
         }
     }
 }
@@ -89,6 +93,9 @@ impl AppSettings {
         }
         if let Some(v) = raw.get("referer").and_then(|x| x.as_str()) {
             self.referer = v.to_string();
+        }
+        if let Some(v) = raw.get("auto_start").and_then(|x| x.as_bool()) {
+            self.auto_start = v;
         }
         self
     }
@@ -179,6 +186,11 @@ impl SettingsStore {
     pub fn referer(&self) -> String {
         self.settings.read().map(|s| s.referer.clone()).unwrap_or_default()
     }
+
+    /// 读取单项：开机自启动
+    pub fn auto_start(&self) -> bool {
+        self.settings.read().map(|s| s.auto_start).unwrap_or(false)
+    }
 }
 
 #[cfg(test)]
@@ -191,15 +203,17 @@ mod tests {
         assert_eq!(s.connections, 8);
         assert_eq!(s.max_retries, 3);
         assert_eq!(s.speed_limit_bps, 0);
+        assert!(!s.auto_start);
     }
 
     #[test]
     fn merge_with_defaults_fills_missing_fields() {
-        let raw = serde_json::json!({ "connections": 4, "max_retries": 0 });
+        let raw = serde_json::json!({ "connections": 4, "max_retries": 0, "auto_start": true });
         let s = AppSettings::default().merge_with_defaults(raw);
         assert_eq!(s.connections, 4);
         assert_eq!(s.max_retries, 0);
-        assert_eq!(s.connections, 4); // 未提及字段保留默认
+        assert!(s.auto_start);
+        assert_eq!(s.max_concurrent_tasks, 4); // 未提及字段保留默认
     }
 
     #[test]
