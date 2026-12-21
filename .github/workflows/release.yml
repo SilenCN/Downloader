@@ -20,11 +20,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux x86_64
+          # Linux x86_64（使用较旧的 Ubuntu 以获得更宽的 glibc 兼容范围）
           - name: Linux x86_64
-            os: ubuntu-latest
+            os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             bin: downloader-app
+            ext: ''
             archive: tar.gz
           # Linux ARM64（GitHub 官方 ARM runner）
           - name: Linux ARM64
@@ -32,29 +33,33 @@ jobs:
             target: aarch64-unknown-linux-gnu
             bin: downloader-app
             archive: tar.gz
-          # macOS Intel
+          # macOS Intel（在 Apple Silicon runner 上交叉编译，避免已退役的 macos-13 队列）
           - name: macOS x86_64
-            os: macos-13
+            os: macos-14
             target: x86_64-apple-darwin
             bin: downloader-app
+            ext: ''
             archive: tar.gz
           # macOS Apple Silicon
           - name: macOS ARM64
             os: macos-14
             target: aarch64-apple-darwin
             bin: downloader-app
+            ext: ''
             archive: tar.gz
           # Windows x86_64
           - name: Windows x86_64
             os: windows-latest
             target: x86_64-pc-windows-msvc
             bin: downloader-app.exe
+            ext: .exe
             archive: zip
           # Windows ARM64（x64 runner 上交叉编译）
           - name: Windows ARM64
             os: windows-latest
             target: aarch64-pc-windows-msvc
             bin: downloader-app.exe
+            ext: .exe
             archive: zip
 
     steps:
@@ -90,33 +95,33 @@ jobs:
       - name: 构建发布版
         run: cargo build --release -p downloader-app --target ${{ matrix.target }}
 
-      - name: 打包产物 (tar.gz)
-        if: matrix.archive == 'tar.gz'
+      - name: 打包产物
         shell: bash
         run: |
+          set -e
+          BIN="target/${{ matrix.target }}/release/${{ matrix.bin }}"
+          BARE="downloader-${{ matrix.target }}${{ matrix.ext }}"
           mkdir -p dist
-          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist/
+          cp "$BIN" "dist/downloader-app${{ matrix.ext }}"
+          cp "$BIN" "$BARE"
           cp README.md dist/
+          rm -rf dist/chrome-extension dist/firefox-extension
           cp -r chrome-extension dist/
           cp -r firefox-extension dist/
-          tar -czf "downloader-${{ matrix.target }}.tar.gz" -C dist .
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            7z a "downloader-${{ matrix.target }}.zip" ./dist/*
+          else
+            tar -czf "downloader-${{ matrix.target }}.tar.gz" -C dist .
+          fi
 
-      - name: 打包产物 (zip)
-        if: matrix.archive == 'zip'
-        shell: bash
-        run: |
-          mkdir -p dist
-          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist/
-          cp README.md dist/
-          cp -r chrome-extension dist/
-          cp -r firefox-extension dist/
-          7z a "downloader-${{ matrix.target }}.zip" ./dist/*
-
+      # 同时产出可直接运行的裸二进制（Release 页面可单独下载后直接执行）
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
           name: downloader-${{ matrix.target }}
-          path: downloader-${{ matrix.target }}.${{ matrix.archive }}
+          path: |
+            downloader-${{ matrix.target }}.${{ matrix.archive }}
+            downloader-${{ matrix.target }}${{ matrix.ext }}
 
   extensions:
     name: 浏览器扩展
