@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "취소",
         DialogSettingsTitle => "설정",
         DialogSettingsSubtitle => "변경 사항은 즉시 적용되며 현지에 자동 저장됩니다",
+        GroupInterface => "◐  인터페이스",
         GroupDownload => "↓  내려받기",
         FieldSaveDir => "저장 폴더",
         HintSaveDir => "내려받은 파일 저장 위치",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "저장",
         FieldLanguage => "인터페이스 언어",
         HintLanguage => "표시 언어 바꾸기",
+        DarkThemeSetting => "어두운색 테마",
         LanguageSystem => "체계 설정 따르기",
         Close => "닫기",
+        Back => "←  뒤로",
     }
 }

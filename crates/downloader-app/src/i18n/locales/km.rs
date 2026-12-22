@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "បោះបង់",
         DialogSettingsTitle => "ការកំណត់",
         DialogSettingsSubtitle => "ការផ្លាស់ប្តូរមានប្រសិទ្ធភាពភ្លាមៗ និងរក្សាទុកដោយស្វ័យប្រវត្តិ",
+        GroupInterface => "◐  ចំណុចប្រទាក់",
         GroupDownload => "↓  ទាញយក",
         FieldSaveDir => "ថតរក្សាទុក",
         HintSaveDir => "ទីតាំងរក្សាទុកឯកសារទាញយក",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "រក្សាទុក",
         FieldLanguage => "ភាសាចំណុចប្រទាក់",
         HintLanguage => "ប្តូរភាសាបង្ហាញ",
+        DarkThemeSetting => "ស្បែកងងឹត",
         LanguageSystem => "តាមប្រព័ន្ធ",
         Close => "បិទ",
+        Back => "←  ត្រឡប់",
     }
 }

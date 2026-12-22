@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "ยกเลิก",
         DialogSettingsTitle => "การตั้งค่า",
         DialogSettingsSubtitle => "การเปลี่ยนแปลงมีผลทันทีและบันทึกอัตโนมัติในเครื่อง",
+        GroupInterface => "◐  อินเทอร์เฟซ",
         GroupDownload => "↓  ดาวน์โหลด",
         FieldSaveDir => "โฟลเดอร์บันทึก",
         HintSaveDir => "ที่เก็บไฟล์ที่ดาวน์โหลด",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "บันทึก",
         FieldLanguage => "ภาษาอินเทอร์เฟซ",
         HintLanguage => "เปลี่ยนภาษาที่แสดง",
+        DarkThemeSetting => "ธีมมืด",
         LanguageSystem => "ตามระบบ",
         Close => "ปิด",
+        Back => "←  ย้อนกลับ",
     }
 }

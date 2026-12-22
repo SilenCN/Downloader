@@ -12,6 +12,15 @@ use super::widgets::{checkbox, checkbox_touch, filled_button};
 
 impl DownloaderApp {
     pub(crate) fn render_main(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        if self
+            .settings_dialog
+            .as_ref()
+            .map(|d| d.open)
+            .unwrap_or(false)
+        {
+            self.render_settings_page(ui, p);
+            return;
+        }
         self.render_header(ui, p);
         ui.add_space(16.0);
         self.render_search_row(ui, p);

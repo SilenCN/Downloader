@@ -15,6 +15,15 @@ use super::widgets::{filled_button, icon_button_sized, tone_button};
 impl DownloaderApp {
     /// 紧凑主界面：固定顶栏 + 可滚动内容流
     pub(crate) fn render_main_compact(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        if self
+            .settings_dialog
+            .as_ref()
+            .map(|d| d.open)
+            .unwrap_or(false)
+        {
+            self.render_settings_page(ui, p);
+            return;
+        }
         self.render_mobile_top_bar(ui, p);
         ui.add_space(4.0);
 
@@ -261,16 +270,17 @@ impl DownloaderApp {
 
     /// 右下角悬浮新建按钮（M3 FAB）：弹窗打开时隐藏，避免盖在遮罩之上
     pub(crate) fn render_fab(&mut self, ctx: &egui::Context, p: &Palette) {
-        let modal_open = self.dialog.open
-            || self
-                .settings_dialog
-                .as_ref()
-                .map(|d| d.open)
-                .unwrap_or(false);
+        let settings_open = self
+            .settings_dialog
+            .as_ref()
+            .map(|d| d.open)
+            .unwrap_or(false);
+        let modal_open = self.dialog.open;
         let empty_home = self.category == Category::All
             && self.search.is_empty()
             && self.filtered_tasks().is_empty();
         if modal_open
+            || settings_open
             || self.drawer_open
             || empty_home
             || !self.selected.is_empty()

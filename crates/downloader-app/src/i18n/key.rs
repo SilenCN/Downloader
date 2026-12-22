@@ -156,6 +156,7 @@ pub enum Key {
     // ---- 设置弹窗 ----
     DialogSettingsTitle,
     DialogSettingsSubtitle,
+    GroupInterface,
     GroupDownload,
     FieldSaveDir,
     HintSaveDir,
@@ -182,6 +183,8 @@ pub enum Key {
     Save,
     FieldLanguage,
     HintLanguage,
+    DarkThemeSetting,
     LanguageSystem,
     Close,
+    Back,
 }

@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "Batal",
         DialogSettingsTitle => "Pengaturan",
         DialogSettingsSubtitle => "Perubahan langsung berlaku dan tersimpan otomatis secara lokal",
+        GroupInterface => "◐  Antarmuka",
         GroupDownload => "↓  Unduhan",
         FieldSaveDir => "Folder simpan",
         HintSaveDir => "Lokasi penyimpanan file yang diunduh",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "Simpan",
         FieldLanguage => "Bahasa antarmuka",
         HintLanguage => "Ganti bahasa tampilan",
+        DarkThemeSetting => "Tema gelap",
         LanguageSystem => "Ikuti sistem",
         Close => "Tutup",
+        Back => "←  Kembali",
     }
 }

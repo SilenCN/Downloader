@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "Cancel",
         DialogSettingsTitle => "Settings",
         DialogSettingsSubtitle => "Changes take effect immediately and are saved locally",
+        GroupInterface => "◐  Interface",
         GroupDownload => "↓  Download",
         FieldSaveDir => "Save folder",
         HintSaveDir => "Where downloaded files are stored",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "Save",
         FieldLanguage => "Interface language",
         HintLanguage => "Change the display language",
+        DarkThemeSetting => "Dark theme",
         LanguageSystem => "Follow system",
         Close => "Close",
+        Back => "←  Back",
     }
 }

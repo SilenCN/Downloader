@@ -68,12 +68,7 @@ impl DownloaderApp {
 
     /// 移动端覆盖式导航抽屉：半透明遮罩 + 从左滑入的面板，复用桌面侧边栏的分类导航
     pub(crate) fn render_mobile_drawer(&mut self, ctx: &egui::Context, p: &Palette) {
-        let modal_open = self.dialog.open
-            || self
-                .settings_dialog
-                .as_ref()
-                .map(|d| d.open)
-                .unwrap_or(false);
+        let modal_open = self.dialog.open;
         if modal_open {
             self.drawer_open = false;
             return;
@@ -278,6 +273,7 @@ impl DownloaderApp {
                 changed |= self.category != cat;
                 self.category = cat;
                 self.selected.clear();
+                self.settings_dialog = None;
             }
             ui.add_space(4.0);
         }

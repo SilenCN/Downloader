@@ -133,6 +133,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "取消",
         DialogSettingsTitle => "設定",
         DialogSettingsSubtitle => "修改後立即生效，並自動儲存到本機",
+        GroupInterface => "◐  介面",
         GroupDownload => "↓  下載",
         FieldSaveDir => "儲存目錄",
         HintSaveDir => "下載檔案儲存位置",
@@ -159,7 +160,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "儲存",
         FieldLanguage => "介面語言",
         HintLanguage => "切換介面顯示語言",
+        DarkThemeSetting => "深色主題",
         LanguageSystem => "跟隨系統",
         Close => "關閉",
+        Back => "←  返回",
     }
 }

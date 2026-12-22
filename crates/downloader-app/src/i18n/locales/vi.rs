@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "Hủy",
         DialogSettingsTitle => "Cài đặt",
         DialogSettingsSubtitle => "Thay đổi có hiệu lực ngay và được tự động lưu cục bộ",
+        GroupInterface => "◐  Giao diện",
         GroupDownload => "↓  Tải xuống",
         FieldSaveDir => "Thư mục lưu",
         HintSaveDir => "Nơi lưu tệp đã tải",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "Lưu",
         FieldLanguage => "Ngôn ngữ giao diện",
         HintLanguage => "Đổi ngôn ngữ hiển thị",
+        DarkThemeSetting => "Chủ đề tối",
         LanguageSystem => "Theo hệ thống",
         Close => "Đóng",
+        Back => "←  Quay lại",
     }
 }

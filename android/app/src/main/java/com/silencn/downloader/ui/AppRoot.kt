@@ -174,114 +174,132 @@ fun DownloaderRoot(
                 },
             )
 
-            ModalNavigationDrawer(
-                drawerState = drawerState,
-                gesturesEnabled = !showNewTask && !showSettings,
-                drawerContent = {
-                    DrawerContent(
-                        category = category,
-                        tasks = tasks,
-                        counts = counts,
-                        totalSpeed = state.totalSpeedBps,
+            if (showSettings) {
+                key(settingsSession) {
+                    SettingsScreen(
+                        settings = settings,
+                        defaults = remember(settings.saveDir) { engine.defaultSettings() },
                         strings = strings,
-                        version = BuildConfig.VERSION_NAME,
-                        onSelect = { selectedCategory ->
-                            categoryName = selectedCategory.name
-                            selected = emptySet()
-                            scope.launch { drawerState.close() }
-                        },
-                    )
-                },
-            ) {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = MaterialTheme.colorScheme.background,
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    topBar = {
-                        DownloaderTopBar(
-                            title = strings.t(category.labelKey),
-                            dark = settings.darkTheme,
-                            strings = strings,
-                            onMenu = { scope.launch { drawerState.open() } },
-                            onToggleTheme = {
-                                engine.updateSettings(settings.copy(darkTheme = !settings.darkTheme))
-                            },
-                            onSettings = {
-                                settingsSession++
-                                showSettings = true
-                            },
-                        )
-                    },
-                    floatingActionButton = {
-                        val emptyHome = category == Category.All && tasks.isEmpty() && search.isBlank()
-                        if (selectedIds.isEmpty() && !showNewTask && !showSettings && !emptyHome) {
-                            FloatingActionButton(
-                                onClick = {
-                                    initialUrl = ""
-                                    newTaskSession++
-                                    showNewTask = true
-                                },
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                shape = RoundedCornerShape(20.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Add,
-                                    contentDescription = strings.t("NewTask"),
-                                    modifier = Modifier.size(28.dp),
-                                )
-                            }
-                        }
-                    },
-                ) { padding ->
-                    TaskHomeContent(
-                        modifier = Modifier.padding(padding),
-                        strings = strings,
-                        category = category,
-                        tasks = tasks,
-                        visible = visible,
-                        counts = counts,
-                        query = search,
-                        onQueryChange = { search = it },
-                        selectedIds = selectedIds,
-                        onToggleSelect = { id ->
-                            selected = if (id in selected) selected - id else selected + id
-                        },
-                        onToggleSelectAll = {
-                            val selectable = visible.filter { !it.task.inTrash }.map { it.task.id }.toSet()
-                            val allSelected = selectable.isNotEmpty() && selectable.all { it in selectedIds }
-                            selected = if (allSelected) selected - selectable else selected + selectable
-                        },
-                        onClearSelection = { selected = emptySet() },
-                        onBatchPause = {
-                            val ids = selectedIds.toList()
-                            engine.batchPause(ids)
-                            snackbarMsg = strings.t("StatusBatchPause", ids.size)
-                        },
-                        onBatchResume = {
-                            val ids = selectedIds.toList()
-                            engine.batchResume(ids)
-                            snackbarMsg = strings.t("StatusBatchResume", ids.size)
-                        },
-                        onBatchTrash = {
-                            val ids = selectedIds.toList()
-                            engine.batchTrash(ids)
-                            selected = emptySet()
-                            snackbarMsg = strings.t("StatusBatchTrash", ids.size)
-                        },
-                        onEmptyTrash = {
-                            val cleared = engine.emptyTrash()
-                            selected = emptySet()
-                            snackbarMsg = strings.t("StatusTrashCleared", cleared)
-                        },
-                        actions = actions,
-                        onNewTask = {
-                            initialUrl = ""
-                            newTaskSession++
-                            showNewTask = true
+                        onBack = { showSettings = false },
+                        onSave = { updated ->
+                            engine.updateSettings(updated)
+                            showSettings = false
+                            val newStrings = I18n.strings(context, updated.language, systemLocale)
+                            snackbarMsg = newStrings.t("StatusSettingsSaved")
                         },
                     )
                 }
+            } else {
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = !showNewTask && !showSettings,
+                    drawerContent = {
+                        DrawerContent(
+                            category = category,
+                            tasks = tasks,
+                            counts = counts,
+                            totalSpeed = state.totalSpeedBps,
+                            strings = strings,
+                            version = BuildConfig.VERSION_NAME,
+                            onSelect = { selectedCategory ->
+                                categoryName = selectedCategory.name
+                                selected = emptySet()
+                                scope.launch { drawerState.close() }
+                            },
+                        )
+                    },
+                ) {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        topBar = {
+                            DownloaderTopBar(
+                                title = strings.t(category.labelKey),
+                                dark = settings.darkTheme,
+                                strings = strings,
+                                onMenu = { scope.launch { drawerState.open() } },
+                                onToggleTheme = {
+                                    engine.updateSettings(settings.copy(darkTheme = !settings.darkTheme))
+                                },
+                                onSettings = {
+                                    settingsSession++
+                                    showSettings = true
+                                },
+                            )
+                        },
+                        floatingActionButton = {
+                            val emptyHome = category == Category.All && tasks.isEmpty() && search.isBlank()
+                            if (selectedIds.isEmpty() && !showNewTask && !showSettings && !emptyHome) {
+                                FloatingActionButton(
+                                    onClick = {
+                                        initialUrl = ""
+                                        newTaskSession++
+                                        showNewTask = true
+                                    },
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    shape = RoundedCornerShape(20.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = strings.t("NewTask"),
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                }
+                            }
+                        },
+                    ) { padding ->
+                        TaskHomeContent(
+                            modifier = Modifier.padding(padding),
+                            strings = strings,
+                            category = category,
+                            tasks = tasks,
+                            visible = visible,
+                            counts = counts,
+                            query = search,
+                            onQueryChange = { search = it },
+                            selectedIds = selectedIds,
+                            onToggleSelect = { id ->
+                                selected = if (id in selected) selected - id else selected + id
+                            },
+                            onToggleSelectAll = {
+                                val selectable = visible.filter { !it.task.inTrash }.map { it.task.id }.toSet()
+                                val allSelected = selectable.isNotEmpty() && selectable.all { it in selectedIds }
+                                selected = if (allSelected) selected - selectable else selected + selectable
+                            },
+                            onClearSelection = { selected = emptySet() },
+                            onBatchPause = {
+                                val ids = selectedIds.toList()
+                                engine.batchPause(ids)
+                                snackbarMsg = strings.t("StatusBatchPause", ids.size)
+                            },
+                            onBatchResume = {
+                                val ids = selectedIds.toList()
+                                engine.batchResume(ids)
+                                snackbarMsg = strings.t("StatusBatchResume", ids.size)
+                            },
+                            onBatchTrash = {
+                                val ids = selectedIds.toList()
+                                engine.batchTrash(ids)
+                                selected = emptySet()
+                                snackbarMsg = strings.t("StatusBatchTrash", ids.size)
+                            },
+                            onEmptyTrash = {
+                                val cleared = engine.emptyTrash()
+                                selected = emptySet()
+                                snackbarMsg = strings.t("StatusTrashCleared", cleared)
+                            },
+                            actions = actions,
+                            onNewTask = {
+                                initialUrl = ""
+                                newTaskSession++
+                                showNewTask = true
+                            },
+                        )
+                    }
+                }
+
             }
 
             if (showNewTask) {
@@ -301,22 +319,6 @@ fun DownloaderRoot(
                 }
             }
 
-            if (showSettings) {
-                key(settingsSession) {
-                    SettingsDialog(
-                        settings = settings,
-                        defaults = remember(settings.saveDir) { engine.defaultSettings() },
-                        strings = strings,
-                        onDismiss = { showSettings = false },
-                        onSave = { updated ->
-                            engine.updateSettings(updated)
-                            showSettings = false
-                            val newStrings = I18n.strings(context, updated.language, systemLocale)
-                            snackbarMsg = newStrings.t("StatusSettingsSaved")
-                        },
-                    )
-                }
-            }
         }
     }
 }

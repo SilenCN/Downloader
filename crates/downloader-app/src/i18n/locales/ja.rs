@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "キャンセル",
         DialogSettingsTitle => "設定",
         DialogSettingsSubtitle => "変更はすぐに反映され、ローカルに自動保存されます",
+        GroupInterface => "◐  インターフェース",
         GroupDownload => "↓  ダウンロード",
         FieldSaveDir => "保存先フォルダー",
         HintSaveDir => "ダウンロードファイルの保存場所",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "保存",
         FieldLanguage => "表示言語",
         HintLanguage => "表示する言語を切り替え",
+        DarkThemeSetting => "ダークテーマ",
         LanguageSystem => "システムに従う",
         Close => "閉じる",
+        Back => "←  戻る",
     }
 }

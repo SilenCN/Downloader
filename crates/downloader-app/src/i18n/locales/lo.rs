@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "ຍົກເລີກ",
         DialogSettingsTitle => "ການຕັ້ງຄ່າ",
         DialogSettingsSubtitle => "ການປ່ຽນແປງມີຜົນທັນທີ ແລະບັນທຶກອັດຕະໂນມັດໃນເຄື່ອງ",
+        GroupInterface => "◐  ອິນເຕີເຟດສ",
         GroupDownload => "↓  ດາວໂຫລດ",
         FieldSaveDir => "ໂຟນເດີບັນທຶກ",
         HintSaveDir => "ບ່ອນເກັບໄຟລ໌ທີ່ດາວໂຫລດ",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "ບັນທຶກ",
         FieldLanguage => "ພາສາອິນເຕີເຟດ",
         HintLanguage => "ປ່ຽນພາສາທີ່ສະແດງ",
+        DarkThemeSetting => "ທີມມືດ",
         LanguageSystem => "ຕາມລະບົບ",
         Close => "ປິດ",
+        Back => "←  ກັບຄືນ",
     }
 }

@@ -77,9 +77,32 @@ pub(crate) struct NewTaskDialog {
     pub(crate) error: String,
 }
 
-/// 设置面板状态（数值字段用字符串缓存，避免 TextEdit 借用临时值）
+/// 设置页面分类
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SettingsSection {
+    Download,
+    Interface,
+    Retry,
+    Network,
+}
+
+impl SettingsSection {
+    pub(crate) const ALL: [Self; 4] = [Self::Download, Self::Interface, Self::Retry, Self::Network];
+
+    pub(crate) fn label(self) -> Key {
+        match self {
+            Self::Download => Key::GroupDownload,
+            Self::Interface => Key::GroupInterface,
+            Self::Retry => Key::GroupRetry,
+            Self::Network => Key::GroupNetwork,
+        }
+    }
+}
+
+/// 设置页面状态（数值字段用字符串缓存，避免 TextEdit 借用临时值）
 pub(crate) struct SettingsDialog {
     pub(crate) open: bool,
+    pub(crate) section: SettingsSection,
     pub(crate) draft: AppSettings,
     pub(crate) connections: String,
     pub(crate) max_tasks: String,
@@ -103,6 +126,7 @@ impl SettingsDialog {
         };
         Self {
             open: true,
+            section: SettingsSection::Download,
             draft: s.clone(),
             connections: s.connections.to_string(),
             max_tasks: s.max_concurrent_tasks.to_string(),

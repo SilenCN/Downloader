@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "Отмена",
         DialogSettingsTitle => "Настройки",
         DialogSettingsSubtitle => "Изменения вступают в силу сразу и сохраняются локально",
+        GroupInterface => "◐  Интерфейс",
         GroupDownload => "↓  Загрузка",
         FieldSaveDir => "Папка сохранения",
         HintSaveDir => "Куда сохраняются файлы",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "Сохранить",
         FieldLanguage => "Язык интерфейса",
         HintLanguage => "Сменить язык отображения",
+        DarkThemeSetting => "Тёмная тема",
         LanguageSystem => "Как в системе",
         Close => "Закрыть",
+        Back => "←  Назад",
     }
 }

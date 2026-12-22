@@ -196,12 +196,7 @@ impl DownloaderApp {
 
     /// 弹窗打开时绘制半透明遮罩，聚焦当前任务并支持点击空白处关闭
     fn render_modal_backdrop(&mut self, ctx: &egui::Context) {
-        let modal_open = self.dialog.open
-            || self
-                .settings_dialog
-                .as_ref()
-                .map(|d| d.open)
-                .unwrap_or(false);
+        let modal_open = self.dialog.open;
         if !modal_open {
             return;
         }
@@ -220,9 +215,6 @@ impl DownloaderApp {
         if resp.clicked() {
             self.dialog.open = false;
             self.dialog.error.clear();
-            if let Some(d) = &mut self.settings_dialog {
-                d.open = false;
-            }
         }
     }
 }
@@ -332,7 +324,6 @@ impl eframe::App for DownloaderApp {
 
         self.render_modal_backdrop(ctx);
         self.render_new_task_dialog(ctx, &palette);
-        self.render_settings_dialog(ctx, &palette);
     }
 }
 

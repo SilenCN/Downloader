@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "Kanselahin",
         DialogSettingsTitle => "Mga Setting",
         DialogSettingsSubtitle => "Agad na naa-apply ang mga pagbabago at awtomatikong nase-save",
+        GroupInterface => "◐  Interface",
         GroupDownload => "↓  Download",
         FieldSaveDir => "Folder ng pag-save",
         HintSaveDir => "Saan itinatabi ang mga na-download na file",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "I-save",
         FieldLanguage => "Wika ng interface",
         HintLanguage => "Palitan ang wikang ipinapakita",
+        DarkThemeSetting => "Madilim na tema",
         LanguageSystem => "Sundin ang system",
         Close => "Isara",
+        Back => "←  Bumalik",
     }
 }

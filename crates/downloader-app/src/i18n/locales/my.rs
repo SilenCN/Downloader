@@ -131,6 +131,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "ပယ်ဖျက်",
         DialogSettingsTitle => "ဆက်တင်များ",
         DialogSettingsSubtitle => "ပြောင်းလဲမှုများ ချက်ချင်းအကျိုးသက်ရောက်ပြီး စက်တွင်း အလိုအလျောက်သိမ်းသည်",
+        GroupInterface => "◐  အင်တာဖေ့စ်",
         GroupDownload => "↓  ဒေါင်းလုဒ်",
         FieldSaveDir => "သိမ်းဆည်းရန် ဖိုင်တွဲ",
         HintSaveDir => "ဒေါင်းလုဒ်ဖိုင်များ သိမ်းသည့်နေရာ",
@@ -157,7 +158,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "သိမ်းရန်",
         FieldLanguage => "အင်တာဖေ့စ်ဘာသာစကား",
         HintLanguage => "ပြသဘာသာစကား ပြောင်းရန်",
+        DarkThemeSetting => "အမှောင်အပြင်",
         LanguageSystem => "စနစ်နှင့်အညီ",
         Close => "ပိတ်ရန်",
+        Back => "←  ပြန်သွား",
     }
 }

@@ -133,6 +133,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         Cancel => "取消",
         DialogSettingsTitle => "设置",
         DialogSettingsSubtitle => "修改后立即生效，并自动保存到本地",
+        GroupInterface => "◐  界面",
         GroupDownload => "↓  下载",
         FieldSaveDir => "保存目录",
         HintSaveDir => "下载文件保存位置",
@@ -159,7 +160,9 @@ pub(super) fn tr(key: Key) -> &'static str {
         Save => "保存",
         FieldLanguage => "界面语言",
         HintLanguage => "切换界面显示语言",
+        DarkThemeSetting => "深色主题",
         LanguageSystem => "跟随系统",
         Close => "关闭",
+        Back => "←  返回",
     }
 }

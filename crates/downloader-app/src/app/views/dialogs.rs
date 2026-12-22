@@ -1,4 +1,4 @@
-//! 弹窗视图（M3 Expressive Dialog）：新建下载任务、设置面板。
+//! 弹窗视图（M3 Expressive Dialog）：新建下载任务；设置已独立为设置页面。
 //! 大圆角表面、色调图标块、填充 / 描边按钮与自定义复选框。
 
 use eframe::egui::{self, Align2, CornerRadius, Sense};
@@ -6,11 +6,10 @@ use eframe::egui::{self, Align2, CornerRadius, Sense};
 use crate::i18n::{self, Key, Language};
 use crate::theme::{self, shape, text, Palette};
 
-use super::super::models::SettingsDialog;
 use super::super::DownloaderApp;
 use super::widgets::{
     checkbox, checkbox_touch, filled_button, icon_button_sized, outlined_button, path_input,
-    text_input, tonal_button,
+    text_input,
 };
 
 impl DownloaderApp {
@@ -271,100 +270,6 @@ impl DownloaderApp {
             *close = true;
         }
     }
-
-    pub(crate) fn render_settings_dialog(&mut self, ctx: &egui::Context, p: &Palette) {
-        let Some(mut dialog) = self.settings_dialog.take() else {
-            return;
-        };
-        if !dialog.open {
-            return;
-        }
-
-        let mut close = false;
-        let mut save = false;
-        let mut reset = false;
-        let lang = self.lang;
-        let compact = self.compact;
-        let dialog_w = if compact {
-            (ctx.screen_rect().width() - 76.0).clamp(240.0, 560.0)
-        } else {
-            560.0
-        };
-        let max_scroll_h = if compact {
-            (ctx.screen_rect().height() - 310.0).max(180.0)
-        } else {
-            (ctx.screen_rect().height() - 220.0).clamp(220.0, 600.0)
-        };
-        egui::Window::new("settings_dialog")
-            .title_bar(false)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-            .order(egui::Order::Foreground)
-            .frame(theme::dialog_frame(p))
-            .show(ctx, |ui| {
-                ui.set_width(dialog_w);
-                dialog_header(
-                    ui,
-                    p,
-                    HeaderText {
-                        icon: "◆",
-                        title: i18n::t(lang, Key::DialogSettingsTitle),
-                        subtitle: i18n::t(lang, Key::DialogSettingsSubtitle),
-                        close_tip: i18n::t(lang, Key::Close),
-                    },
-                    &mut close,
-                    compact,
-                );
-                ui.add_space(if compact { 10.0 } else { 16.0 });
-                if compact {
-                    // 非悬浮滚动条作为「下方还有内容」的可见提示
-                    let scroll = &mut ui.style_mut().spacing.scroll;
-                    scroll.floating = false;
-                    scroll.bar_width = 5.0;
-                    scroll.bar_inner_margin = 2.0;
-                    scroll.bar_outer_margin = 2.0;
-                }
-                egui::ScrollArea::vertical()
-                    .id_salt("settings_scroll")
-                    .max_height(max_scroll_h)
-                    .scroll_bar_visibility(if compact {
-                        egui::scroll_area::ScrollBarVisibility::AlwaysVisible
-                    } else {
-                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
-                    })
-                    .show(ui, |ui| settings_body(ui, p, lang, &mut dialog, compact));
-                ui.add_space(12.0);
-                settings_footer(ui, p, lang, &mut close, &mut save, &mut reset, compact);
-                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    close = true;
-                }
-            });
-
-        if reset {
-            let defaults = downloader_core::application::AppSettings::default();
-            dialog = SettingsDialog::from_settings(&defaults);
-        }
-        if save {
-            dialog.error.clear();
-            dialog.sync();
-            match self.facade.update_settings(dialog.draft.clone()) {
-                Ok(updated) => {
-                    let new_lang = Language::resolve(&updated.language);
-                    self.apply_language(new_lang);
-                    self.set_status(Key::StatusSettingsSaved, &[]);
-                    dialog.open = false;
-                }
-                Err(e) => dialog.error = e.to_string(),
-            }
-        }
-        if close {
-            dialog.open = false;
-        }
-        if dialog.open {
-            self.settings_dialog = Some(dialog);
-        }
-    }
 }
 
 // ============ 共享部件 ============
@@ -453,7 +358,7 @@ fn dialog_header(
     });
 }
 
-fn error_box(ui: &mut egui::Ui, p: &Palette, message: &str) {
+pub(super) fn error_box(ui: &mut egui::Ui, p: &Palette, message: &str) {
     egui::Frame::new()
         .fill(p.error_container)
         .corner_radius(CornerRadius::same(shape::MD))
@@ -471,246 +376,8 @@ fn field_label(ui: &mut egui::Ui, p: &Palette, label: &str) {
     ui.label(theme::bold(text::LABEL_MEDIUM, label, p.on_surface_variant));
 }
 
-// ============ 设置表单 ============
-
-fn settings_body(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    lang: Language,
-    dialog: &mut SettingsDialog,
-    compact: bool,
-) {
-    let SettingsDialog {
-        draft,
-        connections,
-        max_tasks,
-        max_retries,
-        retry_delay,
-        limit_kb,
-        error,
-        language_follow_system,
-        language,
-        ..
-    } = dialog;
-    let t = |key: Key| i18n::t(lang, key);
-    let num_w = if compact { 120.0 } else { 84.0 };
-
-    group_frame(ui, p, |ui| {
-        group_title(ui, p, t(Key::GroupDownload));
-        field_row(ui, p, t(Key::FieldLanguage), compact, |ui| {
-            let current = if *language_follow_system {
-                t(Key::LanguageSystem)
-            } else {
-                language.native_name()
-            };
-            let combo_w = if compact {
-                ui.available_width().clamp(160.0, 280.0)
-            } else {
-                250.0
-            };
-            egui::ComboBox::from_id_salt("settings_language")
-                .selected_text(theme::regular(text::BODY, current, p.on_surface))
-                .width(combo_w)
-                .height(380.0)
-                .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(*language_follow_system, t(Key::LanguageSystem))
-                        .clicked()
-                    {
-                        *language_follow_system = true;
-                    }
-                    for candidate in Language::ALL {
-                        let selected = !*language_follow_system && *language == candidate;
-                        if ui
-                            .selectable_label(selected, candidate.native_name())
-                            .clicked()
-                        {
-                            *language_follow_system = false;
-                            *language = candidate;
-                        }
-                    }
-                });
-            hint_text(ui, p, t(Key::HintLanguage));
-        });
-        field_row(ui, p, t(Key::FieldSaveDir), compact, |ui| {
-            let w = ui.available_width();
-            save_dir_editor(ui, p, &mut draft.save_dir, t(Key::HintSaveDir), w, lang);
-        });
-        field_row(ui, p, t(Key::LabelConnections), compact, |ui| {
-            text_input(ui, p, connections, "8", num_w);
-            hint_text(ui, p, t(Key::HintConnectionsSetting));
-        });
-        field_row(ui, p, t(Key::FieldMaxTasks), compact, |ui| {
-            text_input(ui, p, max_tasks, "4", num_w);
-            hint_text(ui, p, t(Key::HintMaxTasks));
-        });
-        field_row(ui, p, t(Key::FieldSpeedLimit), compact, |ui| {
-            text_input(ui, p, limit_kb, "0", num_w);
-            hint_text(ui, p, t(Key::HintSpeedLimit));
-        });
-        let cb = if compact { checkbox_touch } else { checkbox };
-        let mut checkboxes = |ui: &mut egui::Ui| {
-            cb(ui, p, &mut draft.sound_on_complete, t(Key::SoundOnComplete));
-            ui.add_space(2.0);
-            cb(ui, p, &mut draft.auto_start, t(Key::AutoStartSetting));
-            ui.label(theme::regular(
-                text::LABEL_SMALL,
-                t(Key::AutoStartHint),
-                p.on_surface_variant,
-            ));
-        };
-        if compact {
-            checkboxes(ui);
-        } else {
-            ui.horizontal(|ui| {
-                ui.add_space(152.0);
-                ui.vertical(|ui| checkboxes(ui));
-            });
-        }
-    });
-
-    ui.add_space(12.0);
-    group_frame(ui, p, |ui| {
-        group_title(ui, p, t(Key::GroupRetry));
-        field_row(ui, p, t(Key::FieldMaxRetries), compact, |ui| {
-            text_input(ui, p, max_retries, "3", num_w);
-            hint_text(ui, p, t(Key::HintMaxRetries));
-        });
-        field_row(ui, p, t(Key::FieldRetryDelay), compact, |ui| {
-            text_input(ui, p, retry_delay, "2", num_w);
-            hint_text(ui, p, t(Key::HintRetryDelay));
-        });
-    });
-
-    ui.add_space(12.0);
-    group_frame(ui, p, |ui| {
-        group_title(ui, p, t(Key::GroupNetwork));
-        field_row(ui, p, t(Key::FieldProxy), compact, |ui| {
-            let w = ui.available_width();
-            text_input(ui, p, &mut draft.proxy, t(Key::HintProxy), w);
-        });
-        field_row(ui, p, "User-Agent", compact, |ui| {
-            let w = ui.available_width();
-            text_input(ui, p, &mut draft.user_agent, t(Key::HintUserAgent), w);
-        });
-        field_row(ui, p, "Referer", compact, |ui| {
-            let w = ui.available_width();
-            text_input(ui, p, &mut draft.referer, t(Key::HintReferer), w);
-        });
-    });
-
-    if !error.is_empty() {
-        ui.add_space(12.0);
-        error_box(ui, p, error);
-    }
-}
-
-fn group_frame(ui: &mut egui::Ui, p: &Palette, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new()
-        .fill(p.surface_container_low)
-        .corner_radius(CornerRadius::same(shape::LG))
-        .inner_margin(egui::Margin::symmetric(18, 14))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            add(ui);
-        });
-}
-
-fn group_title(ui: &mut egui::Ui, p: &Palette, title: &str) {
-    ui.label(theme::bold(text::TITLE, title, p.primary));
-    ui.add_space(10.0);
-}
-
-fn field_row(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    label: &str,
-    compact: bool,
-    add: impl FnOnce(&mut egui::Ui),
-) {
-    if compact {
-        ui.label(theme::regular(text::BODY, label, p.on_surface_variant));
-        ui.add_space(5.0);
-        ui.vertical(|ui| add(ui));
-        ui.add_space(10.0);
-        return;
-    }
-    ui.horizontal(|ui| {
-        ui.allocate_ui_with_layout(
-            egui::vec2(140.0, 32.0),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                ui.label(theme::regular(text::BODY, label, p.on_surface_variant));
-            },
-        );
-        ui.add_space(4.0);
-        ui.vertical(|ui| {
-            add(ui);
-        });
-    });
-    ui.add_space(8.0);
-}
-
-fn hint_text(ui: &mut egui::Ui, p: &Palette, text_str: &str) {
-    ui.add_space(4.0);
-    ui.label(theme::regular(
-        text::LABEL_SMALL,
-        text_str,
-        p.on_surface_variant,
-    ));
-}
-
-fn settings_footer(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    lang: Language,
-    close: &mut bool,
-    save: &mut bool,
-    reset: &mut bool,
-    compact: bool,
-) {
-    let t = |key: Key| i18n::t(lang, key);
-    ui.separator();
-    ui.add_space(12.0);
-    if compact {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            ui.spacing_mut().item_spacing.y = 8.0;
-            if filled_button(ui, p, t(Key::Save), 44.0).clicked() {
-                *save = true;
-            }
-            if outlined_button(ui, p, t(Key::Cancel), 44.0).clicked() {
-                *close = true;
-            }
-            if tonal_button(ui, p, t(Key::RestoreDefaults), 44.0)
-                .on_hover_text(t(Key::RestoreDefaultsTip))
-                .clicked()
-            {
-                *reset = true;
-            }
-        });
-        return;
-    }
-    ui.horizontal(|ui| {
-        if tonal_button(ui, p, t(Key::RestoreDefaults), 44.0)
-            .on_hover_text(t(Key::RestoreDefaultsTip))
-            .clicked()
-        {
-            *reset = true;
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if filled_button(ui, p, t(Key::Save), 44.0).clicked() {
-                *save = true;
-            }
-            if outlined_button(ui, p, t(Key::Cancel), 44.0).clicked() {
-                *close = true;
-            }
-        });
-    });
-}
-
 /// 保存目录输入框 + 文件夹选择按钮
-fn save_dir_editor(
+pub(super) fn save_dir_editor(
     ui: &mut egui::Ui,
     p: &Palette,
     value: &mut String,

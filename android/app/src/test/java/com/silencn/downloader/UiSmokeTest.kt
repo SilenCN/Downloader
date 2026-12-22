@@ -216,11 +216,22 @@ class UiSmokeTest {
             composeRule.onAllNodesWithText(t.t("CatAll")).onLast().performClick()
             composeRule.waitForIdle()
 
-            // 设置弹窗
+            // 设置独立页面与分类导航
             composeRule.onNodeWithContentDescription(t.t("DialogSettingsTitle")).performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText(t.t("DialogSettingsSubtitle")).assertIsDisplayed()
-            saveDialogScreenshot("settings-dialog.png")
+            composeRule.onNodeWithText(t.t("DialogSettingsTitle")).assertIsDisplayed()
+            composeRule.onNodeWithText(t.t("GroupDownload")).assertIsDisplayed()
+            composeRule.onNodeWithText(t.t("GroupInterface")).assertIsDisplayed()
+            composeRule.onNodeWithText(t.t("FieldSaveDir")).assertIsDisplayed()
+            saveScreenshot("settings-download.png")
+            composeRule.onNodeWithText(t.t("GroupInterface")).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(t.t("DarkThemeSetting")).assertIsDisplayed()
+            saveScreenshot("settings-interface.png")
+            composeRule.onNodeWithContentDescription(t.t("Back")).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("ubuntu-24.04.2-desktop-amd64.iso").assertIsDisplayed()
+            saveScreenshot("settings-back-home.png")
         } finally {
             runCatching { server.close() }
             serverThread.join(1000)
