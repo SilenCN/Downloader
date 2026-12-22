@@ -92,9 +92,13 @@ pub enum Key {
     EtaHours,
     // ---- 状态栏 ----
     StatusTasks,
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     AutoStartOn,
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     AutoStartOff,
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     AutoStartOnTip,
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     AutoStartOffTip,
     Ready,
     ServerStatus,
@@ -120,9 +124,16 @@ pub enum Key {
     StatusOpFailed,
     StatusRestoreFailed,
     StatusDeleteFailed,
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     StatusOpenFolderFailed,
+    /// 已保存到某个目录（Android 等无法打开文件夹的平台用于展示路径）
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    StatusSavedAt,
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     StatusAutoStartOn,
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     StatusAutoStartOff,
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     StatusAutoStartFailed,
     StatusSettingsSaved,
     StatusTrashCleared,

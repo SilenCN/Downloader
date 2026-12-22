@@ -24,7 +24,8 @@ impl DownloaderApp {
         } else {
             card_bg
         };
-        let radius = CornerRadius::same(shape::XL);
+        let compact = self.compact;
+        let radius = CornerRadius::same(if compact { 24 } else { shape::XL });
         let frame = egui::Frame::new()
             .fill(fill)
             .corner_radius(radius)
@@ -36,7 +37,11 @@ impl DownloaderApp {
                     egui::Color32::TRANSPARENT
                 },
             ))
-            .inner_margin(egui::Margin::symmetric(20, 16))
+            .inner_margin(if compact {
+                egui::Margin::symmetric(14, 12)
+            } else {
+                egui::Margin::symmetric(20, 16)
+            })
             .shadow(egui::epaint::Shadow {
                 offset: [0, 3],
                 blur: 10,
@@ -46,10 +51,16 @@ impl DownloaderApp {
 
         let inner = frame.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            ui.spacing_mut().interact_size.y = 16.0;
-            self.card_header(ui, p, task);
-            ui.add_space(10.0);
-            self.card_progress(ui, p, task);
+            ui.spacing_mut().interact_size.y = if compact { 24.0 } else { 16.0 };
+            if compact {
+                self.card_header_compact(ui, p, task);
+                ui.add_space(8.0);
+                self.card_progress_compact(ui, p, task);
+            } else {
+                self.card_header(ui, p, task);
+                ui.add_space(10.0);
+                self.card_progress(ui, p, task);
+            }
             ui.add_space(8.0);
             self.card_meta(ui, p, task);
             ui.add_space(10.0);
@@ -129,6 +140,86 @@ impl DownloaderApp {
                 }
             });
         });
+    }
+
+    /// 紧凑卡片头：选择框 + 文件图标 + 文件名/来源 + 回收站按钮
+    fn card_header_compact(&mut self, ui: &mut egui::Ui, p: &Palette, task: &TaskSnapshot) {
+        ui.horizontal(|ui| {
+            if !task.in_trash {
+                let mut check = self.selected.contains(&task.id);
+                if checkbox(ui, p, &mut check, "").clicked() {
+                    if check {
+                        self.selected.insert(task.id.clone());
+                    } else {
+                        self.selected.remove(&task.id);
+                    }
+                }
+                ui.add_space(2.0);
+            }
+
+            let (icon_bg, icon_fg) = theme::file_icon_tone(&task.file_name, p);
+            let (tile, _) = ui.allocate_exact_size(egui::vec2(42.0, 42.0), Sense::hover());
+            let painter = ui.painter();
+            painter.rect_filled(tile, CornerRadius::same(16), icon_bg);
+            painter.text(
+                tile.center(),
+                Align2::CENTER_CENTER,
+                theme::file_icon(&task.file_name),
+                theme::bold_font(19.0),
+                icon_fg,
+            );
+
+            let text_w = (ui.available_width() - 42.0).max(80.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(text_w, 42.0),
+                egui::Layout::top_down(egui::Align::LEFT),
+                |ui| {
+                    ui.add_space(2.0);
+                    ui.add(
+                        egui::Label::new(theme::bold(text::TITLE, &task.file_name, p.on_surface))
+                            .truncate(),
+                    );
+                    ui.add_space(2.0);
+                    ui.add(
+                        egui::Label::new(theme::regular(
+                            text::BODY_SMALL,
+                            &task.url,
+                            p.on_surface_variant,
+                        ))
+                        .truncate(),
+                    );
+                },
+            );
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !task.in_trash {
+                    let id = task.id.clone();
+                    if icon_button(ui, p, "×", p.on_surface_variant)
+                        .on_hover_text(self.t(Key::TrashTip))
+                        .clicked()
+                    {
+                        self.trash(&id);
+                    }
+                }
+            });
+        });
+    }
+
+    /// 紧凑进度区：状态胶囊 + 百分比，下方全宽进度条
+    fn card_progress_compact(&self, ui: &mut egui::Ui, p: &Palette, task: &TaskSnapshot) {
+        ui.horizontal(|ui| {
+            self.render_status_badge(ui, p, task);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(theme::bold(
+                    text::LABEL,
+                    format!("{}%", (task.progress * 100.0) as u32),
+                    p.state_color(task.state),
+                ));
+            });
+        });
+        ui.add_space(8.0);
+        let width = ui.available_width();
+        draw_progress_bar(ui, task.progress as f32, p, task.state, width);
     }
 
     /// 第二行：线性进度条 + 大号百分比
@@ -218,8 +309,10 @@ impl DownloaderApp {
 
     /// 第四行：按状态展示语义色调操作按钮
     fn card_actions(&mut self, ui: &mut egui::Ui, p: &Palette, task: &TaskSnapshot) {
-        ui.horizontal(|ui| {
+        let btn_h = if self.compact { 38.0 } else { 34.0 };
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
+            ui.spacing_mut().item_spacing.y = 6.0;
             let id = task.id.clone();
             if task.in_trash {
                 if tone_button(
@@ -228,7 +321,7 @@ impl DownloaderApp {
                     self.t(Key::BtnRestore),
                     p.success_container,
                     p.on_success_container,
-                    34.0,
+                    btn_h,
                 )
                 .clicked()
                 {
@@ -240,7 +333,7 @@ impl DownloaderApp {
                     self.t(Key::BtnDeletePermanent),
                     p.error_container,
                     p.on_error_container,
-                    34.0,
+                    btn_h,
                 )
                 .clicked()
                 {
@@ -256,7 +349,7 @@ impl DownloaderApp {
                         self.t(Key::BtnPause),
                         p.warning_container,
                         p.on_warning_container,
-                        34.0,
+                        btn_h,
                     )
                     .clicked()
                     {
@@ -268,7 +361,7 @@ impl DownloaderApp {
                         self.t(Key::BtnCancel),
                         p.error_container,
                         p.on_error_container,
-                        34.0,
+                        btn_h,
                     )
                     .clicked()
                     {
@@ -282,7 +375,7 @@ impl DownloaderApp {
                         self.t(Key::BtnStartNow),
                         p.success_container,
                         p.on_success_container,
-                        34.0,
+                        btn_h,
                     )
                     .clicked()
                     {
@@ -294,7 +387,7 @@ impl DownloaderApp {
                         self.t(Key::BtnCancel),
                         p.error_container,
                         p.on_error_container,
-                        34.0,
+                        btn_h,
                     )
                     .clicked()
                     {
@@ -308,7 +401,7 @@ impl DownloaderApp {
                         self.t(Key::BtnResume),
                         p.success_container,
                         p.on_success_container,
-                        34.0,
+                        btn_h,
                     )
                     .clicked()
                     {
@@ -320,7 +413,7 @@ impl DownloaderApp {
                         self.t(Key::BtnCancel),
                         p.error_container,
                         p.on_error_container,
-                        34.0,
+                        btn_h,
                     )
                     .clicked()
                     {
@@ -334,7 +427,7 @@ impl DownloaderApp {
                         self.t(Key::BtnOpenFolder),
                         p.primary_container,
                         p.on_primary_container,
-                        34.0,
+                        btn_h,
                     )
                     .clicked()
                     {
@@ -348,7 +441,7 @@ impl DownloaderApp {
                         self.t(Key::BtnResumeBreakpoint),
                         p.primary_container,
                         p.on_primary_container,
-                        34.0,
+                        btn_h,
                     )
                     .on_hover_text(self.t(Key::ResumeBreakpointTip))
                     .clicked()

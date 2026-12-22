@@ -6,7 +6,10 @@
 //!
 //! 调用方只需关心「开启 / 关闭」，具体路径与格式由本模块封装。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+
+#[cfg(not(target_os = "android"))]
+use std::path::Path;
 
 use crate::infrastructure::error::CoreError;
 
@@ -23,9 +26,13 @@ pub fn is_enabled() -> bool {
     {
         macos::is_enabled()
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
         linux::is_enabled()
+    }
+    #[cfg(target_os = "android")]
+    {
+        false
     }
 }
 
@@ -41,9 +48,14 @@ pub fn set_enabled(enabled: bool) -> Result<(), CoreError> {
         {
             macos::enable(&exe)
         }
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
         {
             linux::enable(&exe)
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = exe;
+            Err(CoreError::Internal("Android 不支持开机自启动".to_string()))
         }
     } else {
         #[cfg(target_os = "windows")]
@@ -54,19 +66,31 @@ pub fn set_enabled(enabled: bool) -> Result<(), CoreError> {
         {
             macos::disable()
         }
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
         {
             linux::disable()
+        }
+        #[cfg(target_os = "android")]
+        {
+            Ok(())
         }
     }
 }
 
 /// 启动时同步：开启状态下刷新自启项，确保可执行文件路径与当前一致
 pub fn sync(enabled: bool) -> Result<(), CoreError> {
-    if enabled {
-        set_enabled(true)
-    } else {
+    #[cfg(target_os = "android")]
+    {
+        let _ = enabled;
         Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        if enabled {
+            set_enabled(true)
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -78,7 +102,7 @@ fn current_exe() -> Result<PathBuf, CoreError> {
 
 /// 按 Desktop Entry 规范为 Exec 字段加引号：
 /// 含空格等字符时整体加双引号，并对 `"` `` ` `` `$` `\` 转义。
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn quote_exec_arg(arg: &str) -> String {
     let needs_quote = arg.is_empty()
         || arg.chars().any(|c| {
@@ -115,7 +139,7 @@ fn quote_exec_arg(arg: &str) -> String {
     out
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod linux {
     use super::*;
 

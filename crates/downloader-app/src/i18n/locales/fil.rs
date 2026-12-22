@@ -106,6 +106,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         StatusRestoreFailed => "Nabigong ibalik: {}",
         StatusDeleteFailed => "Nabigong tanggalin: {}",
         StatusOpenFolderFailed => "Hindi mabuksan ang folder: {}",
+        StatusSavedAt => "Na-save sa: {}",
         StatusAutoStartOn => "Naka-on ang auto-start",
         StatusAutoStartOff => "Naka-off ang auto-start",
         StatusAutoStartFailed => "Nabigong baguhin ang auto-start: {}",

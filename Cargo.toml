@@ -3,10 +3,11 @@ resolver = "2"
 members = [
     "crates/downloader-core",
     "crates/downloader-app",
+    "crates/downloader-desktop",
 ]
 
 [workspace.package]
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
 authors = ["SilenCN"]
 license = "MIT"

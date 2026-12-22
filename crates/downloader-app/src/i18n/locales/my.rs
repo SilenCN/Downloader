@@ -106,6 +106,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         StatusRestoreFailed => "ပြန်ယူရန် မအောင်မြင်: {}",
         StatusDeleteFailed => "ဖျက်ရန် မအောင်မြင်: {}",
         StatusOpenFolderFailed => "ဖိုင်တွဲဖွင့်၍ မရပါ: {}",
+        StatusSavedAt => "သိမ်းဆည်းထားသည့်နေရာ: {}",
         StatusAutoStartOn => "အလိုအလျောက်စတင် ဖွင့်ပြီး",
         StatusAutoStartOff => "အလိုအလျောက်စတင် ပိတ်ပြီး",
         StatusAutoStartFailed => "အလိုအလျောက်စတင် ပြောင်း၍မရပါ: {}",

@@ -20,6 +20,13 @@ impl DownloaderApp {
         let mut close = false;
         let mut submit = false;
         let lang = self.lang;
+        let compact = self.compact;
+        let dialog_w = if compact {
+            (ctx.screen_rect().width() - 24.0).clamp(300.0, 520.0)
+        } else {
+            520.0
+        };
+        let max_form_h = (ctx.screen_rect().height() - 280.0).max(180.0);
         egui::Window::new("new_task_dialog")
             .title_bar(false)
             .collapsible(false)
@@ -28,7 +35,7 @@ impl DownloaderApp {
             .order(egui::Order::Foreground)
             .frame(theme::dialog_frame(p))
             .show(ctx, |ui| {
-                ui.set_width(520.0);
+                ui.set_width(dialog_w);
                 dialog_header(
                     ui,
                     p,
@@ -38,8 +45,19 @@ impl DownloaderApp {
                     i18n::t(lang, Key::Close),
                     &mut close,
                 );
-                ui.add_space(18.0);
-                self.new_task_form(ui, p, lang, &mut submit, &mut close);
+                ui.add_space(if compact { 12.0 } else { 18.0 });
+                if compact {
+                    egui::ScrollArea::vertical()
+                        .id_salt("new_task_scroll")
+                        .max_height(max_form_h)
+                        .show(ui, |ui| {
+                            self.new_task_fields(ui, p, lang, true);
+                        });
+                    self.new_task_footer(ui, p, lang, &mut submit, &mut close, true);
+                } else {
+                    self.new_task_fields(ui, p, lang, false);
+                    self.new_task_footer(ui, p, lang, &mut submit, &mut close, false);
+                }
             });
 
         if close {
@@ -51,15 +69,10 @@ impl DownloaderApp {
         }
     }
 
-    fn new_task_form(
-        &mut self,
-        ui: &mut egui::Ui,
-        p: &Palette,
-        lang: Language,
-        submit: &mut bool,
-        close: &mut bool,
-    ) {
+    fn new_task_fields(&mut self, ui: &mut egui::Ui, p: &Palette, lang: Language, compact: bool) {
         let t = |key: Key| i18n::t(lang, key);
+        let form_w = ui.available_width();
+        let url_w = if compact { form_w } else { 520.0 };
         field_label(ui, p, t(Key::LabelUrl));
         ui.add_space(6.0);
         let url_resp = text_input(
@@ -67,7 +80,7 @@ impl DownloaderApp {
             p,
             &mut self.dialog.url,
             "https://example.com/file.zip",
-            520.0,
+            url_w,
         );
         if self.dialog.focus_url {
             url_resp.request_focus();
@@ -75,42 +88,65 @@ impl DownloaderApp {
         }
         ui.add_space(14.0);
 
-        // 文件名（弹性宽度）+ 连接数（固定宽度）
-        ui.horizontal(|ui| {
-            let total = ui.available_width();
-            let conn_w = 108.0;
-            let gap = 12.0;
-            let file_w = (total - conn_w - gap).max(140.0);
-            ui.vertical(|ui| {
-                ui.set_width(file_w);
-                field_label(ui, p, t(Key::LabelFileName));
-                ui.add_space(6.0);
-                text_input(
-                    ui,
-                    p,
-                    &mut self.dialog.file_name,
-                    t(Key::HintFileName),
-                    file_w,
-                );
+        if compact {
+            // 紧凑布局：文件名与连接数上下堆叠，输入框占满宽度
+            field_label(ui, p, t(Key::LabelFileName));
+            ui.add_space(6.0);
+            text_input(
+                ui,
+                p,
+                &mut self.dialog.file_name,
+                t(Key::HintFileName),
+                form_w,
+            );
+            ui.add_space(12.0);
+            field_label(ui, p, t(Key::LabelConnections));
+            ui.add_space(6.0);
+            text_input(
+                ui,
+                p,
+                &mut self.dialog.connections,
+                t(Key::HintConnections),
+                form_w,
+            );
+        } else {
+            // 文件名（弹性宽度）+ 连接数（固定宽度）
+            ui.horizontal(|ui| {
+                let total = ui.available_width();
+                let conn_w = 108.0;
+                let gap = 12.0;
+                let file_w = (total - conn_w - gap).max(140.0);
+                ui.vertical(|ui| {
+                    ui.set_width(file_w);
+                    field_label(ui, p, t(Key::LabelFileName));
+                    ui.add_space(6.0);
+                    text_input(
+                        ui,
+                        p,
+                        &mut self.dialog.file_name,
+                        t(Key::HintFileName),
+                        file_w,
+                    );
+                });
+                ui.add_space(gap);
+                ui.vertical(|ui| {
+                    ui.set_width(conn_w);
+                    field_label(ui, p, t(Key::LabelConnections));
+                    ui.add_space(6.0);
+                    text_input(
+                        ui,
+                        p,
+                        &mut self.dialog.connections,
+                        t(Key::HintConnections),
+                        conn_w,
+                    );
+                });
             });
-            ui.add_space(gap);
-            ui.vertical(|ui| {
-                ui.set_width(conn_w);
-                field_label(ui, p, t(Key::LabelConnections));
-                ui.add_space(6.0);
-                text_input(
-                    ui,
-                    p,
-                    &mut self.dialog.connections,
-                    t(Key::HintConnections),
-                    conn_w,
-                );
-            });
-        });
+        }
         ui.add_space(14.0);
 
         // 定时下载
-        ui.horizontal(|ui| {
+        if compact {
             checkbox(
                 ui,
                 p,
@@ -122,22 +158,42 @@ impl DownloaderApp {
                 t(Key::ScheduleHint),
                 p.on_surface_variant,
             ));
-        });
+        } else {
+            ui.horizontal(|ui| {
+                checkbox(
+                    ui,
+                    p,
+                    &mut self.dialog.schedule_enabled,
+                    t(Key::ScheduleEnabled),
+                );
+                ui.label(theme::regular(
+                    text::LABEL_SMALL,
+                    t(Key::ScheduleHint),
+                    p.on_surface_variant,
+                ));
+            });
+        }
         if self.dialog.schedule_enabled {
             ui.add_space(10.0);
+            let time_w = if compact { 96.0 } else { 124.0 };
             ui.horizontal(|ui| {
+                let date_w = if compact {
+                    (ui.available_width() - time_w - 12.0).max(120.0)
+                } else {
+                    200.0
+                };
                 ui.vertical(|ui| {
-                    ui.set_width(200.0);
+                    ui.set_width(date_w);
                     field_label(ui, p, t(Key::LabelDate));
                     ui.add_space(6.0);
-                    text_input(ui, p, &mut self.dialog.schedule_date, "2026-12-25", 200.0);
+                    text_input(ui, p, &mut self.dialog.schedule_date, "2026-12-25", date_w);
                 });
                 ui.add_space(12.0);
                 ui.vertical(|ui| {
-                    ui.set_width(124.0);
+                    ui.set_width(time_w);
                     field_label(ui, p, t(Key::LabelTime));
                     ui.add_space(6.0);
-                    text_input(ui, p, &mut self.dialog.schedule_time, "09:30", 124.0);
+                    text_input(ui, p, &mut self.dialog.schedule_time, "09:30", time_w);
                 });
             });
         }
@@ -146,17 +202,25 @@ impl DownloaderApp {
             ui.add_space(12.0);
             error_box(ui, p, &self.dialog.error);
         }
+    }
 
-        ui.add_space(18.0);
+    fn new_task_footer(
+        &mut self,
+        ui: &mut egui::Ui,
+        p: &Palette,
+        lang: Language,
+        submit: &mut bool,
+        close: &mut bool,
+        compact: bool,
+    ) {
+        let t = |key: Key| i18n::t(lang, key);
+        ui.add_space(if compact { 12.0 } else { 18.0 });
         ui.separator();
         ui.add_space(12.0);
-        ui.horizontal(|ui| {
-            ui.label(theme::regular(
-                text::LABEL_SMALL,
-                t(Key::DialogKeysHint),
-                p.on_surface_variant,
-            ));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if compact {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.spacing_mut().item_spacing.y = 8.0;
                 if filled_button(ui, p, t(Key::StartDownload), 44.0).clicked() {
                     *submit = true;
                 }
@@ -164,7 +228,23 @@ impl DownloaderApp {
                     *close = true;
                 }
             });
-        });
+        } else {
+            ui.horizontal(|ui| {
+                ui.label(theme::regular(
+                    text::LABEL_SMALL,
+                    t(Key::DialogKeysHint),
+                    p.on_surface_variant,
+                ));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if filled_button(ui, p, t(Key::StartDownload), 44.0).clicked() {
+                        *submit = true;
+                    }
+                    if outlined_button(ui, p, t(Key::Cancel), 44.0).clicked() {
+                        *close = true;
+                    }
+                });
+            });
+        }
 
         if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             *submit = true;
@@ -186,7 +266,17 @@ impl DownloaderApp {
         let mut save = false;
         let mut reset = false;
         let lang = self.lang;
-        let max_scroll_h = (ctx.screen_rect().height() - 220.0).clamp(220.0, 600.0);
+        let compact = self.compact;
+        let dialog_w = if compact {
+            (ctx.screen_rect().width() - 24.0).clamp(300.0, 560.0)
+        } else {
+            560.0
+        };
+        let max_scroll_h = if compact {
+            (ctx.screen_rect().height() - 270.0).max(200.0)
+        } else {
+            (ctx.screen_rect().height() - 220.0).clamp(220.0, 600.0)
+        };
         egui::Window::new("settings_dialog")
             .title_bar(false)
             .collapsible(false)
@@ -195,7 +285,7 @@ impl DownloaderApp {
             .order(egui::Order::Foreground)
             .frame(theme::dialog_frame(p))
             .show(ctx, |ui| {
-                ui.set_width(560.0);
+                ui.set_width(dialog_w);
                 dialog_header(
                     ui,
                     p,
@@ -205,12 +295,12 @@ impl DownloaderApp {
                     i18n::t(lang, Key::Close),
                     &mut close,
                 );
-                ui.add_space(16.0);
+                ui.add_space(if compact { 10.0 } else { 16.0 });
                 egui::ScrollArea::vertical()
                     .max_height(max_scroll_h)
-                    .show(ui, |ui| settings_body(ui, p, lang, &mut dialog));
+                    .show(ui, |ui| settings_body(ui, p, lang, &mut dialog, compact));
                 ui.add_space(12.0);
-                settings_footer(ui, p, lang, &mut close, &mut save, &mut reset);
+                settings_footer(ui, p, lang, &mut close, &mut save, &mut reset, compact);
                 if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     close = true;
                 }
@@ -306,7 +396,13 @@ fn field_label(ui: &mut egui::Ui, p: &Palette, label: &str) {
 
 // ============ 设置表单 ============
 
-fn settings_body(ui: &mut egui::Ui, p: &Palette, lang: Language, dialog: &mut SettingsDialog) {
+fn settings_body(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    lang: Language,
+    dialog: &mut SettingsDialog,
+    compact: bool,
+) {
     let SettingsDialog {
         draft,
         connections,
@@ -320,18 +416,24 @@ fn settings_body(ui: &mut egui::Ui, p: &Palette, lang: Language, dialog: &mut Se
         ..
     } = dialog;
     let t = |key: Key| i18n::t(lang, key);
+    let num_w = if compact { 120.0 } else { 84.0 };
 
     group_frame(ui, p, |ui| {
         group_title(ui, p, t(Key::GroupDownload));
-        field_row(ui, p, t(Key::FieldLanguage), |ui| {
+        field_row(ui, p, t(Key::FieldLanguage), compact, |ui| {
             let current = if *language_follow_system {
                 t(Key::LanguageSystem)
             } else {
                 language.native_name()
             };
+            let combo_w = if compact {
+                ui.available_width().clamp(160.0, 280.0)
+            } else {
+                250.0
+            };
             egui::ComboBox::from_id_salt("settings_language")
                 .selected_text(theme::regular(text::BODY, current, p.on_surface))
-                .width(250.0)
+                .width(combo_w)
                 .height(380.0)
                 .show_ui(ui, |ui| {
                     if ui
@@ -353,26 +455,26 @@ fn settings_body(ui: &mut egui::Ui, p: &Palette, lang: Language, dialog: &mut Se
                 });
             hint_text(ui, p, t(Key::HintLanguage));
         });
-        field_row(ui, p, t(Key::FieldSaveDir), |ui| {
+        field_row(ui, p, t(Key::FieldSaveDir), compact, |ui| {
             let w = ui.available_width();
             path_input(ui, p, &mut draft.save_dir, t(Key::HintSaveDir), w);
         });
-        field_row(ui, p, t(Key::LabelConnections), |ui| {
-            text_input(ui, p, connections, "8", 84.0);
+        field_row(ui, p, t(Key::LabelConnections), compact, |ui| {
+            text_input(ui, p, connections, "8", num_w);
             hint_text(ui, p, t(Key::HintConnectionsSetting));
         });
-        field_row(ui, p, t(Key::FieldMaxTasks), |ui| {
-            text_input(ui, p, max_tasks, "4", 84.0);
+        field_row(ui, p, t(Key::FieldMaxTasks), compact, |ui| {
+            text_input(ui, p, max_tasks, "4", num_w);
             hint_text(ui, p, t(Key::HintMaxTasks));
         });
-        field_row(ui, p, t(Key::FieldSpeedLimit), |ui| {
-            text_input(ui, p, limit_kb, "0", 84.0);
+        field_row(ui, p, t(Key::FieldSpeedLimit), compact, |ui| {
+            text_input(ui, p, limit_kb, "0", num_w);
             hint_text(ui, p, t(Key::HintSpeedLimit));
         });
-        ui.horizontal(|ui| {
-            ui.add_space(152.0);
-            ui.vertical(|ui| {
-                checkbox(ui, p, &mut draft.sound_on_complete, t(Key::SoundOnComplete));
+        let mut checkboxes = |ui: &mut egui::Ui| {
+            checkbox(ui, p, &mut draft.sound_on_complete, t(Key::SoundOnComplete));
+            // Android 不支持开机自启动，隐藏该选项
+            if !cfg!(target_os = "android") {
                 ui.add_space(2.0);
                 checkbox(ui, p, &mut draft.auto_start, t(Key::AutoStartSetting));
                 ui.label(theme::regular(
@@ -380,19 +482,27 @@ fn settings_body(ui: &mut egui::Ui, p: &Palette, lang: Language, dialog: &mut Se
                     t(Key::AutoStartHint),
                     p.on_surface_variant,
                 ));
+            }
+        };
+        if compact {
+            checkboxes(ui);
+        } else {
+            ui.horizontal(|ui| {
+                ui.add_space(152.0);
+                ui.vertical(|ui| checkboxes(ui));
             });
-        });
+        }
     });
 
     ui.add_space(12.0);
     group_frame(ui, p, |ui| {
         group_title(ui, p, t(Key::GroupRetry));
-        field_row(ui, p, t(Key::FieldMaxRetries), |ui| {
-            text_input(ui, p, max_retries, "3", 84.0);
+        field_row(ui, p, t(Key::FieldMaxRetries), compact, |ui| {
+            text_input(ui, p, max_retries, "3", num_w);
             hint_text(ui, p, t(Key::HintMaxRetries));
         });
-        field_row(ui, p, t(Key::FieldRetryDelay), |ui| {
-            text_input(ui, p, retry_delay, "2", 84.0);
+        field_row(ui, p, t(Key::FieldRetryDelay), compact, |ui| {
+            text_input(ui, p, retry_delay, "2", num_w);
             hint_text(ui, p, t(Key::HintRetryDelay));
         });
     });
@@ -400,15 +510,15 @@ fn settings_body(ui: &mut egui::Ui, p: &Palette, lang: Language, dialog: &mut Se
     ui.add_space(12.0);
     group_frame(ui, p, |ui| {
         group_title(ui, p, t(Key::GroupNetwork));
-        field_row(ui, p, t(Key::FieldProxy), |ui| {
+        field_row(ui, p, t(Key::FieldProxy), compact, |ui| {
             let w = ui.available_width();
             text_input(ui, p, &mut draft.proxy, t(Key::HintProxy), w);
         });
-        field_row(ui, p, "User-Agent", |ui| {
+        field_row(ui, p, "User-Agent", compact, |ui| {
             let w = ui.available_width();
             text_input(ui, p, &mut draft.user_agent, t(Key::HintUserAgent), w);
         });
-        field_row(ui, p, "Referer", |ui| {
+        field_row(ui, p, "Referer", compact, |ui| {
             let w = ui.available_width();
             text_input(ui, p, &mut draft.referer, t(Key::HintReferer), w);
         });
@@ -436,7 +546,20 @@ fn group_title(ui: &mut egui::Ui, p: &Palette, title: &str) {
     ui.add_space(10.0);
 }
 
-fn field_row(ui: &mut egui::Ui, p: &Palette, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+fn field_row(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    label: &str,
+    compact: bool,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    if compact {
+        ui.label(theme::regular(text::BODY, label, p.on_surface_variant));
+        ui.add_space(5.0);
+        ui.vertical(|ui| add(ui));
+        ui.add_space(10.0);
+        return;
+    }
     ui.horizontal(|ui| {
         ui.allocate_ui_with_layout(
             egui::vec2(140.0, 32.0),
@@ -469,10 +592,30 @@ fn settings_footer(
     close: &mut bool,
     save: &mut bool,
     reset: &mut bool,
+    compact: bool,
 ) {
     let t = |key: Key| i18n::t(lang, key);
     ui.separator();
     ui.add_space(12.0);
+    if compact {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.spacing_mut().item_spacing.y = 8.0;
+            if filled_button(ui, p, t(Key::Save), 44.0).clicked() {
+                *save = true;
+            }
+            if outlined_button(ui, p, t(Key::Cancel), 44.0).clicked() {
+                *close = true;
+            }
+            if tonal_button(ui, p, t(Key::RestoreDefaults), 44.0)
+                .on_hover_text(t(Key::RestoreDefaultsTip))
+                .clicked()
+            {
+                *reset = true;
+            }
+        });
+        return;
+    }
     ui.horizontal(|ui| {
         if tonal_button(ui, p, t(Key::RestoreDefaults), 44.0)
             .on_hover_text(t(Key::RestoreDefaultsTip))

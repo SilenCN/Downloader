@@ -106,6 +106,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         StatusRestoreFailed => "Khôi phục thất bại: {}",
         StatusDeleteFailed => "Xóa thất bại: {}",
         StatusOpenFolderFailed => "Không mở được thư mục: {}",
+        StatusSavedAt => "Đã lưu vào: {}",
         StatusAutoStartOn => "Đã bật tự khởi động cùng hệ thống",
         StatusAutoStartOff => "Đã tắt tự khởi động cùng hệ thống",
         StatusAutoStartFailed => "Không đổi được tự khởi động: {}",

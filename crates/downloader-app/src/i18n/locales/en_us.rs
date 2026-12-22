@@ -106,6 +106,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         StatusRestoreFailed => "Restore failed: {}",
         StatusDeleteFailed => "Delete failed: {}",
         StatusOpenFolderFailed => "Could not open folder: {}",
+        StatusSavedAt => "Saved to: {}",
         StatusAutoStartOn => "Launch at startup enabled",
         StatusAutoStartOff => "Launch at startup disabled",
         StatusAutoStartFailed => "Failed to update launch at startup: {}",

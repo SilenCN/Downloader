@@ -20,6 +20,7 @@ impl DownloaderApp {
         ui.add_space(6.0);
 
         egui::ScrollArea::vertical()
+            .id_salt("task_list_scroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 let filtered = self.filtered_tasks();
@@ -41,7 +42,7 @@ impl DownloaderApp {
     }
 
     /// 按当前分类与搜索词筛选任务，按创建时间倒序
-    fn filtered_tasks(&self) -> Vec<TaskSnapshot> {
+    pub(super) fn filtered_tasks(&self) -> Vec<TaskSnapshot> {
         let mut list: Vec<TaskSnapshot> = self.tasks.values().cloned().collect();
         list.sort_by_key(|t| std::cmp::Reverse(t.created_at));
         let query = self.search.trim().to_lowercase();
@@ -55,7 +56,12 @@ impl DownloaderApp {
             .collect()
     }
 
-    fn render_select_all_row(&mut self, ui: &mut egui::Ui, p: &Palette, filtered: &[TaskSnapshot]) {
+    pub(super) fn render_select_all_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        p: &Palette,
+        filtered: &[TaskSnapshot],
+    ) {
         ui.horizontal(|ui| {
             let all_selected = self.selected.len() == filtered.len() && !filtered.is_empty();
             let mut check = all_selected;
@@ -125,6 +131,7 @@ impl DownloaderApp {
             self.t(Key::StatActiveTasks),
             p.secondary_container,
             p.on_secondary_container,
+            false,
         );
         self.render_mini_stat(
             ui,
@@ -136,6 +143,7 @@ impl DownloaderApp {
             self.t(Key::StatAllDone),
             p.tertiary_container,
             p.on_tertiary_container,
+            false,
         );
         self.render_mini_stat(
             ui,
@@ -147,6 +155,7 @@ impl DownloaderApp {
             self.t(Key::StatCumulative),
             p.primary_container,
             p.on_primary_container,
+            false,
         );
     }
 
@@ -236,7 +245,7 @@ impl DownloaderApp {
         }
     }
 
-    fn paint_speed_chart(&self, ui: &egui::Ui, rect: egui::Rect, color: Color32) {
+    pub(super) fn paint_speed_chart(&self, ui: &egui::Ui, rect: egui::Rect, color: Color32) {
         let history = &self.speed_history;
         if history.len() < 2 {
             return;
@@ -280,7 +289,7 @@ impl DownloaderApp {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn render_mini_stat(
+    pub(super) fn render_mini_stat(
         &self,
         ui: &mut egui::Ui,
         p: &Palette,
@@ -291,6 +300,7 @@ impl DownloaderApp {
         sub: &str,
         bg: Color32,
         fg: Color32,
+        compact: bool,
     ) {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), Sense::hover());
         let hover_t =
@@ -301,28 +311,52 @@ impl DownloaderApp {
         painter.rect_filled(rect, radius, bg);
         Self::paint_card_decor(painter, rect, fg);
 
-        let x0 = rect.left() + 20.0;
-        painter.text(
-            egui::pos2(x0, rect.top() + 20.0),
-            Align2::LEFT_TOP,
-            title,
-            theme::bold_font(text::LABEL_MEDIUM),
-            theme::with_alpha(fg, 210),
-        );
-        painter.text(
-            egui::pos2(x0, rect.top() + 42.0),
-            Align2::LEFT_TOP,
-            theme::truncate_chars(value, 10),
-            theme::bold_font(28.0),
-            fg,
-        );
-        painter.text(
-            egui::pos2(x0, rect.bottom() - 18.0),
-            Align2::LEFT_BOTTOM,
-            sub,
-            theme::font(text::LABEL_SMALL),
-            theme::with_alpha(fg, 190),
-        );
+        let x0 = rect.left() + if compact { 14.0 } else { 20.0 };
+        if compact {
+            painter.text(
+                egui::pos2(x0, rect.top() + 14.0),
+                Align2::LEFT_TOP,
+                theme::truncate_chars(title, 18),
+                theme::bold_font(text::LABEL_SMALL),
+                theme::with_alpha(fg, 210),
+            );
+            painter.text(
+                egui::pos2(x0, rect.top() + 32.0),
+                Align2::LEFT_TOP,
+                theme::truncate_chars(value, 9),
+                theme::bold_font(24.0),
+                fg,
+            );
+            painter.text(
+                egui::pos2(x0, rect.bottom() - 12.0),
+                Align2::LEFT_BOTTOM,
+                theme::truncate_chars(sub, 18),
+                theme::font(10.5),
+                theme::with_alpha(fg, 190),
+            );
+        } else {
+            painter.text(
+                egui::pos2(x0, rect.top() + 20.0),
+                Align2::LEFT_TOP,
+                title,
+                theme::bold_font(text::LABEL_MEDIUM),
+                theme::with_alpha(fg, 210),
+            );
+            painter.text(
+                egui::pos2(x0, rect.top() + 42.0),
+                Align2::LEFT_TOP,
+                theme::truncate_chars(value, 10),
+                theme::bold_font(28.0),
+                fg,
+            );
+            painter.text(
+                egui::pos2(x0, rect.bottom() - 18.0),
+                Align2::LEFT_BOTTOM,
+                sub,
+                theme::font(text::LABEL_SMALL),
+                theme::with_alpha(fg, 190),
+            );
+        }
         if hover_t > 0.01 {
             ui.painter().rect_stroke(
                 rect,
@@ -336,7 +370,7 @@ impl DownloaderApp {
 
     // ============ 空态 ============
 
-    fn render_empty_state(&mut self, ui: &mut egui::Ui, p: &Palette) {
+    pub(super) fn render_empty_state(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let available = ui.available_height();
         let is_trash = self.category == Category::Trash;
         let has_search = !self.search.is_empty();
@@ -387,13 +421,7 @@ impl DownloaderApp {
             if !is_trash && !has_search {
                 ui.add_space(20.0);
                 if filled_button(ui, p, self.t(Key::NewFirstTask), 44.0).clicked() {
-                    self.dialog.open = true;
-                    self.dialog.focus_url = true;
-                    self.dialog.error.clear();
-                    if self.dialog.connections.is_empty() {
-                        self.dialog.connections =
-                            self.facade.get_settings().connections.to_string();
-                    }
+                    self.open_new_task_dialog();
                 }
             }
         });

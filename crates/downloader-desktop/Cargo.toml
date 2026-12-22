@@ -1,0 +1,14 @@
+[package]
+name = "downloader-desktop"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "桌面端可执行入口（下载管理器）"
+
+[[bin]]
+name = "downloader-app"
+path = "src/main.rs"
+
+[dependencies]
+downloader-app = { path = "../downloader-app" }

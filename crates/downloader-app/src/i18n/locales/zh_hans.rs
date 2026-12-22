@@ -108,6 +108,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         StatusRestoreFailed => "恢复失败: {}",
         StatusDeleteFailed => "删除失败: {}",
         StatusOpenFolderFailed => "打开文件夹失败: {}",
+        StatusSavedAt => "已保存到: {}",
         StatusAutoStartOn => "已开启开机自动启动",
         StatusAutoStartOff => "已关闭开机自动启动",
         StatusAutoStartFailed => "开机启动设置失败: {}",

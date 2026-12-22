@@ -60,6 +60,8 @@ pub struct DownloaderApp {
     applied_lang: Option<Language>,
     /// 侧边栏是否折叠
     sidebar_collapsed: bool,
+    /// 是否为紧凑（手机 / 窄窗口）布局
+    compact: bool,
 }
 
 impl DownloaderApp {
@@ -103,6 +105,7 @@ impl DownloaderApp {
             lang,
             applied_lang: None,
             sidebar_collapsed: false,
+            compact: false,
         }
     }
 
@@ -228,34 +231,58 @@ impl eframe::App for DownloaderApp {
 
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
 
-        // 左侧导航栏（M3 Navigation Drawer / Rail）
-        egui::SidePanel::left("sidebar")
-            .exact_width(if self.sidebar_collapsed { 76.0 } else { 232.0 })
-            .frame(
-                egui::Frame::new()
-                    .fill(palette.surface_container_low)
-                    .inner_margin(egui::Margin::symmetric(12, 14)),
-            )
-            .show(ctx, |ui| self.render_sidebar(ui, &palette));
+        // 窄窗口 / 手机：切换为紧凑单列布局（底部状态栏 + 顶栏 + 分类胶囊 + 悬浮按钮）
+        self.compact = ctx.screen_rect().width() < 720.0;
 
-        // 底部状态栏（M3 Bottom App Bar 风格）
-        egui::TopBottomPanel::bottom("bottom")
-            .exact_height(40.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(palette.surface_container_low)
-                    .inner_margin(egui::Margin::symmetric(18, 8)),
-            )
-            .show(ctx, |ui| self.render_status_bar(ui, &palette));
+        if self.compact {
+            egui::TopBottomPanel::bottom("bottom_compact")
+                .exact_height(32.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(palette.surface_container_low)
+                        .inner_margin(egui::Margin::symmetric(16, 5)),
+                )
+                .show(ctx, |ui| self.render_compact_status_bar(ui, &palette));
 
-        // 主内容区
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::new()
-                    .fill(palette.surface)
-                    .inner_margin(egui::Margin::symmetric(24, 18)),
-            )
-            .show(ctx, |ui| self.render_main(ui, &palette));
+            egui::CentralPanel::default()
+                .frame(
+                    egui::Frame::new()
+                        .fill(palette.surface)
+                        .inner_margin(egui::Margin::symmetric(14, 8)),
+                )
+                .show(ctx, |ui| self.render_main_compact(ui, &palette));
+
+            self.render_fab(ctx, &palette);
+        } else {
+            // 左侧导航栏（M3 Navigation Drawer / Rail）
+            egui::SidePanel::left("sidebar")
+                .exact_width(if self.sidebar_collapsed { 76.0 } else { 232.0 })
+                .frame(
+                    egui::Frame::new()
+                        .fill(palette.surface_container_low)
+                        .inner_margin(egui::Margin::symmetric(12, 14)),
+                )
+                .show(ctx, |ui| self.render_sidebar(ui, &palette));
+
+            // 底部状态栏（M3 Bottom App Bar 风格）
+            egui::TopBottomPanel::bottom("bottom")
+                .exact_height(40.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(palette.surface_container_low)
+                        .inner_margin(egui::Margin::symmetric(18, 8)),
+                )
+                .show(ctx, |ui| self.render_status_bar(ui, &palette));
+
+            // 主内容区
+            egui::CentralPanel::default()
+                .frame(
+                    egui::Frame::new()
+                        .fill(palette.surface)
+                        .inner_margin(egui::Margin::symmetric(24, 18)),
+                )
+                .show(ctx, |ui| self.render_main(ui, &palette));
+        }
 
         self.render_modal_backdrop(ctx);
         self.render_new_task_dialog(ctx, &palette);

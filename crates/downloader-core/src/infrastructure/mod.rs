@@ -8,12 +8,14 @@
 //! - `server`：基于 axum 的本地 HTTP 服务（浏览器扩展接入）
 //! - `rate_limiter`：全局令牌桶限速器
 //! - `autostart`：各平台开机自启动项（XDG / LaunchAgent / 注册表）
+//! - `paths`：默认下载目录解析（支持移动端注入）
 
 pub mod autostart;
 pub mod control;
 pub mod error;
 pub mod fs;
 pub mod http;
+pub mod paths;
 pub mod persistence;
 pub mod rate_limiter;
 pub mod server;

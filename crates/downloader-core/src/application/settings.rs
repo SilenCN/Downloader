@@ -43,8 +43,7 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        let save_dir = dirs::download_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
+        let save_dir = crate::infrastructure::paths::default_download_dir()
             .join("Downloader")
             .to_string_lossy()
             .into_owned();
@@ -149,7 +148,10 @@ impl SettingsStore {
         }
         let json = serde_json::to_string_pretty(&normalized)?;
         std::fs::write(&self.file_path, json)?;
-        let mut guard = self.settings.write().map_err(|e| CoreError::Internal(e.to_string()))?;
+        let mut guard = self
+            .settings
+            .write()
+            .map_err(|e| CoreError::Internal(e.to_string()))?;
         *guard = normalized.clone();
         Ok(normalized)
     }
@@ -171,27 +173,42 @@ impl SettingsStore {
 
     /// 读取单项：重试间隔
     pub fn retry_delay_secs(&self) -> u64 {
-        self.settings.read().map(|s| s.retry_delay_secs).unwrap_or(2)
+        self.settings
+            .read()
+            .map(|s| s.retry_delay_secs)
+            .unwrap_or(2)
     }
 
     /// 读取单项：完成后提示音
     pub fn sound_on_complete(&self) -> bool {
-        self.settings.read().map(|s| s.sound_on_complete).unwrap_or(true)
+        self.settings
+            .read()
+            .map(|s| s.sound_on_complete)
+            .unwrap_or(true)
     }
 
     /// 读取单项：代理
     pub fn proxy(&self) -> String {
-        self.settings.read().map(|s| s.proxy.clone()).unwrap_or_default()
+        self.settings
+            .read()
+            .map(|s| s.proxy.clone())
+            .unwrap_or_default()
     }
 
     /// 读取单项：User-Agent
     pub fn user_agent(&self) -> String {
-        self.settings.read().map(|s| s.user_agent.clone()).unwrap_or_default()
+        self.settings
+            .read()
+            .map(|s| s.user_agent.clone())
+            .unwrap_or_default()
     }
 
     /// 读取单项：Referer
     pub fn referer(&self) -> String {
-        self.settings.read().map(|s| s.referer.clone()).unwrap_or_default()
+        self.settings
+            .read()
+            .map(|s| s.referer.clone())
+            .unwrap_or_default()
     }
 
     /// 读取单项：开机自启动

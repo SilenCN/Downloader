@@ -106,6 +106,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         StatusRestoreFailed => "復元に失敗: {}",
         StatusDeleteFailed => "削除に失敗: {}",
         StatusOpenFolderFailed => "フォルダーを開けません: {}",
+        StatusSavedAt => "保存先: {}",
         StatusAutoStartOn => "自動起動をオンにしました",
         StatusAutoStartOff => "自動起動をオフにしました",
         StatusAutoStartFailed => "自動起動の設定に失敗: {}",

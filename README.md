@@ -18,7 +18,8 @@
 - 💾 **任务持久化**：任务列表与设置本地保存，重启后恢复
 - 🌐 **多语言界面**：支持 17 种语言，自动跟随系统语言，可在设置中实时切换（详见「多语言支持」）
 - 🚀 **开机自启动**：随系统登录自动启动，底部状态栏实时显示开关状态并支持一键切换（Linux XDG Autostart / macOS LaunchAgent / Windows 注册表）
-- 🌍 **全平台**：支持 Windows / macOS / Linux 的 x86_64 与 ARM64
+- 📱 **Android 版本**：同一套 Rust 内核与 Material 3 Expressive 界面构建 APK，手机竖屏自动切换紧凑布局（顶栏、分类胶囊、单列任务卡片、悬浮新建按钮、全屏弹窗），支持 arm64-v8a / armeabi-v7a / x86_64
+- 🌍 **全平台**：支持 Windows / macOS / Linux 的 x86_64 与 ARM64，以及 Android APK
 
 ## 界面预览
 
@@ -33,6 +34,10 @@
 | 失败任务与断点续传 | 回收站 |
 |---------|---------|
 | ![失败任务](screenshots/05-失败任务-断点续传.png) | ![回收站](screenshots/06-回收站.png) |
+
+**Android 移动端（窄屏紧凑布局）**
+
+![Android 移动端](screenshots/07-移动端-深色.png)
 
 ## 多语言支持
 
@@ -103,7 +108,8 @@
 - **领域层** `domain/`：任务实体、状态机、分段值对象、`SegmentProgress` 断点进度，零框架依赖
 - **应用层** `application/`：用例编排（下载 / 批量 / 回收站 / 计划任务）、设置中心 `settings.rs`，通过 `ports`（trait）依赖基础设施，可独立测试。其中 `download_service/` 按职责拆分为：`mod.rs`（服务状态与用例入口）、`transfer.rs`（后台分段传输、断点续传、重试、速度上报）、`util.rs`（分段计算、文件名推导、提示音等无状态工具）
 - **基础设施层** `infrastructure/`：HTTP 客户端（代理 / UA / Referer）、令牌桶限速器 `rate_limiter.rs`、开机自启动 `autostart.rs`、文件写入、JSON 持久化、axum 本地服务
-- **表现层** `crates/downloader-app/`：egui 原生界面，遵循 **Material 3 Expressive** 设计系统（`theme.rs` 定义语义色彩角色、形状刻度、字体层级与组件样式；`views/widgets.rs` 提供填充 / 色调 / 描边按钮、图标按钮、复选框、输入框、状态胶囊与进度条）。`app.rs` 为控制器（状态 / 生命周期 / 顶层布局），`app/` 下按职责拆分：`models.rs`（UI 状态模型）、`actions.rs`（用例转发）、`events.rs`（事件与统计）、`views/`（侧边栏 / 顶栏 / 主面板 / 任务卡片 / 弹窗 / 通用组件）
+- **表现层** `crates/downloader-app/`：egui 原生界面库（桌面与 Android 共用），遵循 **Material 3 Expressive** 设计系统（`theme.rs` 定义语义色彩角色、形状刻度、字体层级与组件样式；`views/widgets.rs` 提供填充 / 色调 / 描边按钮、图标按钮、复选框、输入框、状态胶囊与进度条）。`app.rs` 为控制器（状态 / 生命周期 / 顶层布局），`app/` 下按职责拆分：`models.rs`（UI 状态模型）、`actions.rs`（用例转发）、`events.rs`（事件与统计）、`views/`（侧边栏 / 顶栏 / 主面板 / 移动端紧凑布局 / 任务卡片 / 弹窗 / 通用组件）。窗口宽度小于 720pt 时自动启用 `views/mobile.rs` 的紧凑布局
+- **平台入口**：`downloader-desktop` 为桌面可执行入口（组装库并启动原生窗口）；`downloader-app` 在 Android 上编译为 `cdylib`，由 `android.rs` 中的 `android_main` 被 NativeActivity 加载，下载目录使用应用专属外部目录，无需存储权限
 
 核心库 `downloader-core` 不依赖任何 GUI 框架，可独立编译与单元测试。
 
@@ -139,20 +145,26 @@ Downloader/
 │   │       │       ├── transfer.rs   # 分段传输 / 重试 / 速度上报
 │   │       │       └── util.rs       # 分段计算、文件名推导、提示音
 │   │       └── infrastructure/   # reqwest/fs/json/axum/control/autostart
-│   └── downloader-app/           # egui 原生桌面应用
-│       └── src/
-│           ├── main.rs           # 入口：组装依赖、启动服务与窗口
-│           ├── app.rs            # 控制器：状态、生命周期、顶层布局
-│           ├── app/
-│           │   ├── models.rs     # UI 状态模型（分类 / 弹窗草稿）
-│           │   ├── actions.rs    # 用户操作 -> 用例调用
-│           │   ├── events.rs     # 后台事件处理与统计
-│           │   └── views/        # 视图渲染（侧边栏/工具栏/主面板/任务卡片/弹窗/组件）
-│           ├── bridge.rs         # 事件桥接（EventSink -> channel）
-│           ├── i18n/             # 国际化：Key / Language / locales/<lang>.rs（17 种语言）
-│           ├── fonts.rs          # 多语言字体链安装（按语言调整 CJK 字形优先级）
-│           ├── assets/fonts/     # 子集化字体（拉丁 / 中日韩 / 泰 / 老 / 缅 / 高棉）
-│           └── theme.rs          # 主题、配色与格式化工具
+│   ├── downloader-app/           # egui 界面库（桌面与 Android 共用，Android 编译为 cdylib）
+│   │   ├── src/
+│   │   │   ├── lib.rs            # 库入口：运行上下文、应用工厂、桌面启动流程
+│   │   │   ├── android.rs        # Android 入口 android_main、目录注入与日志
+│   │   │   ├── app.rs            # 控制器：状态、生命周期、顶层布局（桌面 / 紧凑双布局）
+│   │   │   ├── app/
+│   │   │   │   ├── models.rs     # UI 状态模型（分类 / 弹窗草稿）
+│   │   │   │   ├── actions.rs    # 用户操作 -> 用例调用
+│   │   │   │   ├── events.rs     # 后台事件处理与统计
+│   │   │   │   └── views/        # 视图渲染（侧边栏/顶栏/主面板/移动端/任务卡片/弹窗/组件）
+│   │   │   ├── bridge.rs         # 事件桥接（EventSink -> channel）
+│   │   │   ├── i18n/             # 国际化：Key / Language / locales/<lang>.rs（17 种语言）
+│   │   │   ├── fonts.rs          # 多语言字体链安装（按语言调整 CJK 字形优先级）
+│   │   │   ├── assets/fonts/     # 子集化字体（拉丁 / 中日韩 / 泰 / 老 / 缅 / 高棉）
+│   │   │   └── theme.rs          # 主题、配色与格式化工具
+│   │   ├── android-res/          # Android 启动图标（多密度 mipmap）
+│   │   ├── android.keystore      # 发布用项目自签名密钥（口令公开，供 CI 复现构建）
+│   │   └── icons/                # 桌面图标（PNG + SVG 源文件）
+│   └── downloader-desktop/       # 桌面可执行入口（产出 downloader-app 二进制）
+│       └── src/main.rs
 ├── scripts/
 │   ├── build-fonts.py            # 字体子集化与字形覆盖校验
 │   └── font-charsets/            # 字符集基线
@@ -163,7 +175,7 @@ Downloader/
 │   └── build.py                  # 生成两套扩展目录与 zip 包
 ├── chrome-extension/             # 构建产物：Chromium 系扩展（可直接加载）
 ├── firefox-extension/            # 构建产物：Firefox 扩展（可直接加载）
-├── .github/workflows/release.yml # 6 平台自动构建
+├── .github/workflows/release.yml # 6 平台桌面构建 + Android APK + 浏览器扩展
 └── README.md
 ```
 
@@ -172,18 +184,41 @@ Downloader/
 需要 Rust 1.75+ 工具链。
 
 ```bash
-# 开发构建
-cargo build -p downloader-app
+# 开发构建（桌面可执行文件为 downloader-app）
+cargo build -p downloader-desktop
 
 # 运行
-cargo run -p downloader-app
+cargo run -p downloader-desktop
 
 # 发布构建
-cargo build --release -p downloader-app
+cargo build --release -p downloader-desktop
 
-# 运行核心库单元测试
-cargo test -p downloader-core
+# 运行单元测试
+cargo test --workspace
 ```
+
+### 构建 Android APK
+
+需要 Android SDK（platform 34、build-tools 35）、NDK 27 与 JDK，以及 `cargo-apk`：
+
+```bash
+# 添加 Rust Android 目标
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+# 安装打包工具
+cargo install cargo-apk --version 0.10.0 --locked
+
+# 指定 SDK / NDK 后构建（同时产出 arm64-v8a、armeabi-v7a、x86_64 通用包）
+export ANDROID_HOME=/path/to/android-sdk
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973
+cargo apk build --release -p downloader-app
+
+# 产物：target/release/apk/downloader.apk
+```
+
+- 包名 `com.silencn.downloader`，最低 Android 7.0（API 24），目标 API 34
+- 下载目录默认是应用专属外部目录 `Android/data/com.silencn.downloader/files/Downloader`（无需存储权限，文件管理器可访问）；任务与设置保存在应用私有目录
+- **当前限制**：尚未接入 Android 前台服务，切到后台或锁屏后系统可能暂停进程，长任务建议保持应用在前台；开机自启动在 Android 上隐藏，已完成任务的「打开文件夹」会改为在状态栏显示保存路径
 
 ### 平台特定依赖
 
@@ -196,9 +231,9 @@ cargo test -p downloader-core
 
 ## 跨平台构建矩阵
 
-`.github/workflows/release.yml` 覆盖 6 个目标，推送 `v*` tag 自动构建并发布到 [GitHub Releases](../../releases)：
+`.github/workflows/release.yml` 覆盖 6 个桌面目标与 Android APK、浏览器扩展，推送 `v*` tag 自动构建并发布到 [GitHub Releases](../../releases)：
 
-| 平台 | 架构 | Target | Runner |
+| 平台 | 架构 | Target / 产物 | Runner |
 |------|------|--------|--------|
 | Windows | x86_64 | `x86_64-pc-windows-msvc` | windows-latest |
 | Windows | ARM64 | `aarch64-pc-windows-msvc` | windows-latest (交叉编译) |
@@ -206,12 +241,14 @@ cargo test -p downloader-core
 | macOS | ARM64 (Apple Silicon) | `aarch64-apple-darwin` | macos-15 |
 | Linux | x86_64 | `x86_64-unknown-linux-gnu` | ubuntu-22.04 |
 | Linux | ARM64 | `aarch64-unknown-linux-gnu` | ubuntu-24.04-arm |
+| Android | arm64-v8a / armeabi-v7a / x86_64 | `downloader-android.apk`（cargo-apk） | ubuntu-latest (SDK/NDK) |
 
 每个目标产出：
 
 - **归档包**（可直接解压运行，内含 `downloader-app` 可执行文件、`README.md` 与两套浏览器扩展目录）：Windows 为 `.zip`，macOS / Linux 为 `.tar.gz`
 - **独立可执行文件**：`downloader-<target>`（Windows 为 `.exe`），方便脚本直接下载使用
 - **浏览器扩展包**：`downloader-extension-chromium-v*.zip`、`downloader-extension-firefox-v*.zip`（随 Linux x86_64 任务上传）
+- **Android 安装包**：`downloader-android.apk`（通用包，含 arm64-v8a / armeabi-v7a / x86_64，使用仓库内项目自签名密钥签名）
 
 本地交叉编译示例：
 
@@ -221,7 +258,7 @@ rustup target add aarch64-pc-windows-msvc
 
 # Linux ARM64 交叉编译需安装 gcc-aarch64-linux-gnu 并配置 linker
 # Windows ARM64 交叉编译使用 MSVC 工具链（amd64_arm64）
-cargo build --release -p downloader-app --target <TARGET>
+cargo build --release -p downloader-desktop --target <TARGET>
 ```
 
 ## 浏览器扩展安装

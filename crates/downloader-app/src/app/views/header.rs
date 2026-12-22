@@ -26,13 +26,7 @@ impl DownloaderApp {
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if filled_button(ui, p, self.t(Key::NewTask), 44.0).clicked() {
-                    self.dialog.open = true;
-                    self.dialog.focus_url = true;
-                    self.dialog.error.clear();
-                    if self.dialog.connections.is_empty() {
-                        self.dialog.connections =
-                            self.facade.get_settings().connections.to_string();
-                    }
+                    self.open_new_task_dialog();
                 }
                 if tonal_button(ui, p, self.t(Key::Settings), 44.0)
                     .on_hover_text(self.t(Key::SettingsTip))
@@ -120,7 +114,7 @@ impl DownloaderApp {
     /// 搜索栏 + 批量操作 + 结果计数
     pub(crate) fn render_search_row(&mut self, ui: &mut egui::Ui, p: &Palette) {
         ui.horizontal(|ui| {
-            self.render_search_box(ui, p);
+            self.render_search_box(ui, p, 340.0);
             self.render_batch_actions(ui, p);
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -135,9 +129,9 @@ impl DownloaderApp {
         });
     }
 
-    fn render_search_box(&mut self, ui: &mut egui::Ui, p: &Palette) {
+    pub(super) fn render_search_box(&mut self, ui: &mut egui::Ui, p: &Palette, width: f32) {
         let height = 48.0;
-        let width = 340.0_f32.min(ui.available_width() - 20.0);
+        let width = width.min(ui.available_width());
         let radius = CornerRadius::same((height * 0.5) as u8);
         let hint = self.t(Key::SearchHint);
         let out = egui::Frame::new()
@@ -193,7 +187,7 @@ impl DownloaderApp {
     }
 
     /// 批量操作（有选中时才显示）
-    fn render_batch_actions(&mut self, ui: &mut egui::Ui, p: &Palette) {
+    pub(super) fn render_batch_actions(&mut self, ui: &mut egui::Ui, p: &Palette) {
         if self.selected.is_empty() {
             return;
         }

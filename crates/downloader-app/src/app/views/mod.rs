@@ -3,6 +3,7 @@
 mod dialogs;
 mod header;
 mod main_panel;
+mod mobile;
 mod sidebar;
 mod status_bar;
 mod task_card;

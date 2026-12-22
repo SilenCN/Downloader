@@ -73,7 +73,7 @@ impl DownloaderApp {
     }
 
     /// 品牌图标块：与桌面图标同源的紫蓝渐变圆角方块 + 下载箭头
-    fn brand_tile(&self, ui: &mut egui::Ui, p: &Palette, size: f32) {
+    pub(super) fn brand_tile(&self, ui: &mut egui::Ui, p: &Palette, size: f32) {
         let _ = p;
         let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), Sense::hover());
         let painter = ui.painter();

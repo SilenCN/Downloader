@@ -106,6 +106,7 @@ pub(super) fn tr(key: Key) -> &'static str {
         StatusRestoreFailed => "Gagal memulihkan: {}",
         StatusDeleteFailed => "Gagal memadam: {}",
         StatusOpenFolderFailed => "Gagal membuka folder: {}",
+        StatusSavedAt => "Disimpan ke: {}",
         StatusAutoStartOn => "Mula automatik dihidupkan",
         StatusAutoStartOff => "Mula automatik dimatikan",
         StatusAutoStartFailed => "Gagal menukar mula automatik: {}",
