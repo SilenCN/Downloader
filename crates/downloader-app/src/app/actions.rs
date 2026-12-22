@@ -152,7 +152,6 @@ impl DownloaderApp {
     }
 
     /// 切换开机自启动（状态栏开关与设置面板共用同一持久化设置）
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn toggle_auto_start(&mut self) {
         let target = !self.facade.auto_start_enabled();
         match self.facade.set_auto_start(target) {
@@ -169,18 +168,9 @@ impl DownloaderApp {
         let folder = std::path::Path::new(path)
             .parent()
             .unwrap_or_else(|| std::path::Path::new(path));
-        #[cfg(target_os = "android")]
-        {
-            // Android 无桌面文件管理器调用通道：在状态栏展示保存目录
-            let shown = folder.display().to_string();
-            self.set_status(Key::StatusSavedAt, &[&shown]);
-        }
-        #[cfg(not(target_os = "android"))]
-        {
-            if let Err(e) = opener::open(folder) {
-                let msg = e.to_string();
-                self.set_error_status(Key::StatusOpenFolderFailed, &[&msg]);
-            }
+        if let Err(e) = opener::open(folder) {
+            let msg = e.to_string();
+            self.set_error_status(Key::StatusOpenFolderFailed, &[&msg]);
         }
     }
 }

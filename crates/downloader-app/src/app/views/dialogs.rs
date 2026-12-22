@@ -537,16 +537,13 @@ fn settings_body(
         let cb = if compact { checkbox_touch } else { checkbox };
         let mut checkboxes = |ui: &mut egui::Ui| {
             cb(ui, p, &mut draft.sound_on_complete, t(Key::SoundOnComplete));
-            // Android 不支持开机自启动，隐藏该选项
-            if !cfg!(target_os = "android") {
-                ui.add_space(2.0);
-                cb(ui, p, &mut draft.auto_start, t(Key::AutoStartSetting));
-                ui.label(theme::regular(
-                    text::LABEL_SMALL,
-                    t(Key::AutoStartHint),
-                    p.on_surface_variant,
-                ));
-            }
+            ui.add_space(2.0);
+            cb(ui, p, &mut draft.auto_start, t(Key::AutoStartSetting));
+            ui.label(theme::regular(
+                text::LABEL_SMALL,
+                t(Key::AutoStartHint),
+                p.on_surface_variant,
+            ));
         };
         if compact {
             checkboxes(ui);

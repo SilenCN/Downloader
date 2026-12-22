@@ -1,16 +1,12 @@
-//! 应用库：桌面与 Android 共用的下载管理器界面与启动流程。
+//! 应用库：桌面下载管理器的原生 egui 界面与启动流程。
 //!
-//! 桌面入口见 [`run_desktop`]；Android 入口位于 `android` 模块，
-//! 由 `android-activity` 的 NativeActivity 通过 `android_main` 符号调用。
+//! 可执行入口见 [`run_desktop`]（由 `downloader-desktop` 调用）。
 
 mod app;
 mod bridge;
 mod fonts;
 mod i18n;
 mod theme;
-
-#[cfg(target_os = "android")]
-mod android;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -116,7 +112,6 @@ pub(crate) fn app_creator(
 }
 
 /// 桌面入口：创建原生窗口并运行事件循环。
-#[cfg(not(target_os = "android"))]
 pub fn run_desktop() -> eframe::Result<()> {
     use eframe::egui::ViewportBuilder;
     let data_dir = dirs::data_local_dir()
@@ -149,7 +144,6 @@ pub fn run_desktop() -> eframe::Result<()> {
 }
 
 /// 加载窗口图标（PNG -> egui IconData）
-#[cfg(not(target_os = "android"))]
 fn load_icon() -> eframe::egui::IconData {
     let icon_bytes = include_bytes!("../icons/icon.png");
     let image = image::load_from_memory(icon_bytes)

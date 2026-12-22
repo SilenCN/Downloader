@@ -41,11 +41,8 @@ impl DownloaderApp {
                 p.on_surface_variant,
             ));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                #[cfg(not(target_os = "android"))]
-                {
-                    self.render_auto_start_chip(ui, p);
-                    ui.add_space(4.0);
-                }
+                self.render_auto_start_chip(ui, p);
+                ui.add_space(4.0);
                 let server_text = self.server_status.clone();
                 let chip = chip(
                     ui,
@@ -60,7 +57,6 @@ impl DownloaderApp {
     }
 
     /// 状态栏中的开机启动开关：色调胶囊，点击即可切换
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     fn render_auto_start_chip(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let enabled = self.facade.auto_start_enabled();
         let (text_str, bg, fg, tip) = if enabled {

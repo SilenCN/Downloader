@@ -183,26 +183,12 @@ const CJK_KEYWORDS: &[&str] = &[
 ];
 
 fn warn(msg: &str) {
-    #[cfg(target_os = "android")]
-    log::warn!("{msg}");
-    #[cfg(not(target_os = "android"))]
     eprintln!("[Downloader] {msg}");
 }
 
 fn load_database() -> Database {
     let mut db = Database::new();
-    #[cfg(target_os = "android")]
-    {
-        for dir in ["/system/fonts", "/product/fonts", "/system_ext/fonts"] {
-            if std::path::Path::new(dir).is_dir() {
-                db.load_fonts_dir(dir);
-            }
-        }
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        db.load_system_fonts();
-    }
+    db.load_system_fonts();
     db
 }
 

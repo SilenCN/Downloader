@@ -64,17 +64,11 @@ pub struct DownloaderApp {
     compact: bool,
     /// 移动端导航抽屉是否打开
     drawer_open: bool,
-    /// 系统栏安全区内边距（逻辑点，上 / 下 / 左 / 右）
+    /// 安全区内边距（逻辑点，上 / 下 / 左 / 右）；桌面端恒为 0
     safe_top: f32,
     safe_bottom: f32,
     safe_left: f32,
     safe_right: f32,
-    /// 上次查询安全区时的屏幕尺寸
-    insets_screen: (f32, f32),
-    /// 安全区查询帧计数（定期刷新，覆盖旋转 / 系统栏显隐）
-    insets_tick: u32,
-    /// 已应用到系统栏图标颜色的主题
-    applied_dark_bars: Option<bool>,
 }
 
 impl DownloaderApp {
@@ -124,9 +118,6 @@ impl DownloaderApp {
             safe_bottom: 0.0,
             safe_left: 0.0,
             safe_right: 0.0,
-            insets_screen: (0.0, 0.0),
-            insets_tick: 0,
-            applied_dark_bars: None,
         }
     }
 
@@ -203,34 +194,6 @@ impl DownloaderApp {
         self.applied_lang = Some(self.lang);
     }
 
-    /// 刷新系统栏（状态栏 / 导航栏）安全区：屏幕尺寸变化时立即查询，否则定期查询。
-    /// 桌面平台恒为 0，不产生额外开销。
-    fn refresh_safe_insets(&mut self, ctx: &egui::Context) {
-        let size = ctx.screen_rect().size();
-        let size_changed = (size.x - self.insets_screen.0).abs() > 0.5
-            || (size.y - self.insets_screen.1).abs() > 0.5;
-        self.insets_tick = self.insets_tick.wrapping_add(1);
-        if !size_changed && (self.insets_tick & 0x0F) != 0 {
-            return;
-        }
-        self.insets_screen = (size.x, size.y);
-        let (top, bottom, left, right) = platform_insets_px();
-        let ppp = ctx.pixels_per_point().max(0.1);
-        self.safe_top = top / ppp;
-        self.safe_bottom = bottom / ppp;
-        self.safe_left = left / ppp;
-        self.safe_right = right / ppp;
-    }
-
-    /// 主题变化时同步 Android 系统栏（全面屏布局 + 状态栏图标明暗）
-    fn apply_system_bars(&mut self) {
-        if self.applied_dark_bars == Some(self.dark_mode) {
-            return;
-        }
-        self.applied_dark_bars = Some(self.dark_mode);
-        platform_apply_system_bars(self.dark_mode);
-    }
-
     /// 弹窗打开时绘制半透明遮罩，聚焦当前任务并支持点击空白处关闭
     fn render_modal_backdrop(&mut self, ctx: &egui::Context) {
         let modal_open = self.dialog.open
@@ -269,7 +232,6 @@ impl DownloaderApp {
 impl eframe::App for DownloaderApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.apply_pending_language(ctx);
-        self.apply_system_bars();
         self.drain_events();
         self.sample_speed();
         let palette = if self.dark_mode {
@@ -284,7 +246,6 @@ impl eframe::App for DownloaderApp {
         // 窄窗口 / 手机（含手机横屏）：切换为紧凑单列布局（顶栏 + 导航抽屉 + 悬浮按钮）
         let screen = ctx.screen_rect().size();
         self.compact = screen.x < 720.0 || screen.y < 560.0;
-        self.refresh_safe_insets(ctx);
         let (st, sb, sl, sr) = (
             self.safe_top,
             self.safe_bottom,
@@ -379,23 +340,3 @@ impl eframe::App for DownloaderApp {
 pub(crate) fn px(v: f32) -> i8 {
     v.round().clamp(0.0, 127.0) as i8
 }
-
-/// 系统栏安全区（物理像素）：Android 通过 JNI 查询，其余平台恒为 0
-#[cfg(target_os = "android")]
-fn platform_insets_px() -> (f32, f32, f32, f32) {
-    crate::android::insets_px()
-}
-
-#[cfg(not(target_os = "android"))]
-fn platform_insets_px() -> (f32, f32, f32, f32) {
-    (0.0, 0.0, 0.0, 0.0)
-}
-
-/// 同步系统栏样式：Android 通过 JNI 设置，其余平台无操作
-#[cfg(target_os = "android")]
-fn platform_apply_system_bars(dark: bool) {
-    crate::android::apply_system_bars(dark);
-}
-
-#[cfg(not(target_os = "android"))]
-fn platform_apply_system_bars(_dark: bool) {}

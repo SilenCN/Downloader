@@ -1,6 +1,6 @@
 # Downloader · 多线程下载管理器
 
-一个采用**分层架构**设计的原生多线程下载工具，参考 IDM 的核心体验，使用 Rust 开发，界面基于 egui（纯原生渲染，非 Web 套壳）。内置浏览器扩展，支持 Chromium 系与 Firefox 接管浏览器下载。
+一个采用**分层架构**设计的原生多线程下载工具，参考 IDM 的核心体验。桌面端使用 Rust 开发，界面基于 egui（纯原生渲染，非 Web 套壳）；Android 端使用原生 Kotlin + Jetpack Compose 实现，与桌面端保持一致的下载引擎能力与任务/设置数据格式。内置浏览器扩展，支持 Chromium 系与 Firefox 接管浏览器下载。
 
 ## 特性
 
@@ -18,7 +18,7 @@
 - 💾 **任务持久化**：任务列表与设置本地保存，重启后恢复
 - 🌐 **多语言界面**：支持 17 种语言，自动跟随系统语言，可在设置中实时切换（详见「多语言支持」）
 - 🚀 **开机自启动**：随系统登录自动启动，底部状态栏实时显示开关状态并支持一键切换（Linux XDG Autostart / macOS LaunchAgent / Windows 注册表）
-- 📱 **Android 版本**：同一套 Rust 内核与 Material 3 Expressive 界面构建 APK，手机竖屏自动切换紧凑布局（顶栏、分类胶囊、单列任务卡片、悬浮新建按钮、全屏弹窗），支持 arm64-v8a / armeabi-v7a / x86_64
+- 📱 **Android 原生客户端**：Kotlin + Jetpack Compose（Material 3 Expressive）独立工程实现，支持前台服务保活与常驻进度通知、完成通知与提示音、多线程分段/断点续传/限速/重试/队列/定时/代理、本地 HTTP API 与 17 种语言；包名、签名与 `tasks.json` / `settings.json` 格式均与旧版兼容，可直接覆盖升级
 - 🌍 **全平台**：支持 Windows / macOS / Linux 的 x86_64 与 ARM64，以及 Android APK
 
 ## 界面预览
@@ -35,7 +35,7 @@
 |---------|---------|
 | ![失败任务](screenshots/05-失败任务-断点续传.png) | ![回收站](screenshots/06-回收站.png) |
 
-**Android 移动端（窄屏紧凑布局）**
+**Android 原生客户端（Kotlin + Jetpack Compose）**
 
 ![Android 移动端](screenshots/07-移动端-深色.png)
 
@@ -56,12 +56,12 @@
 | Tiếng Việt | `vi` | | |
 
 - **跟随系统**：设置中的语言默认为「跟随系统」，按 `LC_ALL → LC_MESSAGES → LANG → LANGUAGE` 的顺序解析系统区域设置；无法识别时回退到简体中文。也可在「设置 → 语言」中手动指定，选择会写入 `settings.json` 并立即生效（含窗口标题与字体切换）。
-- **编译期完整性**：每种语言对应 `i18n/locales/<lang>.rs` 中的一个 `match Key`，Rust 编译器保证新增文案键时 17 种语言必须全部补齐；单元测试校验所有键在全部语言下非空、占位符替换正确、语言代码可往返解析。
-- **系统字体**：不再随二进制内置字体，运行时通过 `fontdb` 扫描操作系统字体（Android 扫描 `/system/fonts` 等目录），按界面语言选用对应地区字形的 CJK 字体（简中 / 繁中 / 日文 / 韩文），并自动加载泰文、老挝文、缅甸文、高棉文与拉丁 / 西里尔字体；常规与 **Bold** 两套字重均取自系统字体（无粗体时退回常规）。二进制与 APK 因此显著变小。
+- **编译期完整性**：每种语言对应 `i18n/locales/<lang>.rs` 中的一个 `match Key`，Rust 编译器保证新增文案键时 17 种语言必须全部补齐；单元测试校验所有键在全部语言下非空、占位符替换正确、语言代码可往返解析。Android 端通过 `android/scripts/gen_i18n.py` 从同一批语言文件生成 `android/app/src/main/assets/i18n.json`（脚本校验 17 种语言所有键齐全非空），两端文案始终保持同步。
+- **系统字体**：桌面端不再随二进制内置字体，运行时通过 `fontdb` 扫描操作系统字体，按界面语言选用对应地区字形的 CJK 字体（简中 / 繁中 / 日文 / 韩文），并自动加载泰文、老挝文、缅甸文、高棉文与拉丁 / 西里尔字体；Android 端直接使用系统字体与 Compose 字体度量，按语言选择对应字形。二进制因此显著变小。
 
 ### 更新文案
 
-- 修改文案：编辑 `crates/downloader-app/src/i18n/locales/*.rs`（界面）或 `browser-extension/src/i18n.js`（扩展），后者改完需重新执行 `python3 browser-extension/build.py --zip`。
+- 修改文案：编辑 `crates/downloader-app/src/i18n/locales/*.rs`（界面）或 `browser-extension/src/i18n.js`（扩展）；桌面界面改动后直接重新编译，Android 端需重新执行 `python3 android/scripts/gen_i18n.py` 同步 `i18n.json`，扩展端改完需重新执行 `python3 browser-extension/build.py --zip`。
 - 新增文案键：在 `crates/downloader-app/src/i18n/key.rs` 添加枚举变体，编译器会列出所有待补全的语言文件。
 - 界面文字由系统字体渲染：若目标系统缺少对应文字的字体，界面可能显示方块；桌面 Linux 建议安装 `fonts-noto-cjk` 与 `fonts-noto-core`（或发行版对应的 Noto 字体包）。
 
@@ -108,8 +108,9 @@
 - **领域层** `domain/`：任务实体、状态机、分段值对象、`SegmentProgress` 断点进度，零框架依赖
 - **应用层** `application/`：用例编排（下载 / 批量 / 回收站 / 计划任务）、设置中心 `settings.rs`，通过 `ports`（trait）依赖基础设施，可独立测试。其中 `download_service/` 按职责拆分为：`mod.rs`（服务状态与用例入口）、`transfer.rs`（后台分段传输、断点续传、重试、速度上报）、`util.rs`（分段计算、文件名推导、提示音等无状态工具）
 - **基础设施层** `infrastructure/`：HTTP 客户端（代理 / UA / Referer）、令牌桶限速器 `rate_limiter.rs`、开机自启动 `autostart.rs`、文件写入、JSON 持久化、axum 本地服务
-- **表现层** `crates/downloader-app/`：egui 原生界面库（桌面与 Android 共用），遵循 **Material 3 Expressive** 设计系统（`theme.rs` 定义语义色彩角色、形状刻度、字体层级与组件样式；`views/widgets.rs` 提供填充 / 色调 / 描边按钮、图标按钮、复选框、输入框、状态胶囊与进度条）。`app.rs` 为控制器（状态 / 生命周期 / 顶层布局），`app/` 下按职责拆分：`models.rs`（UI 状态模型）、`actions.rs`（用例转发）、`events.rs`（事件与统计）、`views/`（侧边栏 / 顶栏 / 主面板 / 移动端紧凑布局 / 任务卡片 / 弹窗 / 通用组件）。窗口宽度小于 720pt 时自动启用 `views/mobile.rs` 的紧凑布局
-- **平台入口**：`downloader-desktop` 为桌面可执行入口（组装库并启动原生窗口）；`downloader-app` 在 Android 上编译为 `cdylib`，由 `android.rs` 中的 `android_main` 被 NativeActivity 加载，下载目录使用应用专属外部目录，无需存储权限
+- **表现层** `crates/downloader-app/`：egui 原生界面库（桌面），遵循 **Material 3 Expressive** 设计系统（`theme.rs` 定义语义色彩角色、形状刻度、字体层级与组件样式；`views/widgets.rs` 提供填充 / 色调 / 描边按钮、图标按钮、复选框、输入框、状态胶囊与进度条）。`app.rs` 为控制器（状态 / 生命周期 / 顶层布局），`app/` 下按职责拆分：`models.rs`（UI 状态模型）、`actions.rs`（用例转发）、`events.rs`（事件与统计）、`views/`（侧边栏 / 顶栏 / 主面板 / 移动端紧凑布局 / 任务卡片 / 弹窗 / 通用组件）。窗口宽度小于 720pt 时自动启用 `views/mobile.rs` 的紧凑布局
+- **桌面入口**：`downloader-desktop` 为桌面可执行入口（组装库并启动原生窗口）
+- **Android 端** `android/`：原生 Kotlin + Jetpack Compose 独立工程——`data/` 为下载引擎（OkHttp 分段下载、断点续传、限速、调度队列）、持久化模型与本地 HTTP API 服务；`service/` 为前台下载服务与通知；`ui/` 为 Material 3 Expressive Compose 界面（抽屉导航、任务卡片、统计卡片、新建任务与设置弹窗）；`i18n/` 为 17 种语言解析；`scripts/gen_i18n.py` 同步 Rust 语言文件
 
 核心库 `downloader-core` 不依赖任何 GUI 框架，可独立编译与单元测试。
 
@@ -145,10 +146,9 @@ Downloader/
 │   │       │       ├── transfer.rs   # 分段传输 / 重试 / 速度上报
 │   │       │       └── util.rs       # 分段计算、文件名推导、提示音
 │   │       └── infrastructure/   # reqwest/fs/json/axum/control/autostart
-│   ├── downloader-app/           # egui 界面库（桌面与 Android 共用，Android 编译为 cdylib）
+│   ├── downloader-app/           # egui 界面库（桌面）
 │   │   ├── src/
 │   │   │   ├── lib.rs            # 库入口：运行上下文、应用工厂、桌面启动流程
-│   │   │   ├── android.rs        # Android 入口 android_main、目录注入与日志
 │   │   │   ├── app.rs            # 控制器：状态、生命周期、顶层布局（桌面 / 紧凑双布局）
 │   │   │   ├── app/
 │   │   │   │   ├── models.rs     # UI 状态模型（分类 / 弹窗草稿）
@@ -159,8 +159,6 @@ Downloader/
 │   │   │   ├── i18n/             # 国际化：Key / Language / locales/<lang>.rs（17 种语言）
 │   │   │   ├── fonts.rs          # 系统字体加载（按语言选择 CJK / 东南亚 / 拉丁字体）
 │   │   │   └── theme.rs          # 主题、配色与格式化工具
-│   │   ├── android-res/          # Android 启动图标（多密度 mipmap）
-│   │   ├── android.keystore      # 发布用项目自签名密钥（口令公开，供 CI 复现构建）
 │   │   └── icons/                # 桌面图标（PNG + SVG 源文件）
 │   └── downloader-desktop/       # 桌面可执行入口（产出 downloader-app 二进制）
 │       └── src/main.rs
@@ -171,7 +169,18 @@ Downloader/
 │   └── build.py                  # 生成两套扩展目录与 zip 包
 ├── chrome-extension/             # 构建产物：Chromium 系扩展（可直接加载）
 ├── firefox-extension/            # 构建产物：Firefox 扩展（可直接加载）
-├── .github/workflows/release.yml # 6 平台桌面构建 + Android APK + 浏览器扩展
+├── android/                      # Android 原生客户端（Kotlin + Jetpack Compose，Gradle 工程）
+│   ├── app/src/main/java/com/silencn/downloader/
+│   │   ├── data/                 # 下载引擎、模型、限速器、本地 HTTP API
+│   │   ├── service/              # 前台下载服务与通知
+│   │   ├── ui/                   # Compose 界面（主题、抽屉、任务卡片、弹窗）
+│   │   ├── i18n/                 # 多语言解析
+│   │   └── MainActivity.kt       # 入口（支持系统分享链接）
+│   ├── app/src/main/assets/i18n.json # 由脚本生成的多语言文案
+│   ├── scripts/gen_i18n.py       # 从 Rust 语言文件生成 i18n.json
+│   ├── android.keystore          # 发布用项目自签名密钥（口令公开，供 CI 复现构建）
+│   └── gradlew                   # Gradle 8.9 Wrapper
+├── .github/workflows/release.yml # 6 平台桌面构建 + Android APK（Gradle）+ 浏览器扩展
 └── README.md
 ```
 
@@ -195,27 +204,26 @@ cargo test --workspace
 
 ### 构建 Android APK
 
-需要 Android SDK（platform 34、build-tools 35）、NDK 27 与 JDK，以及 `cargo-apk`：
+Android 端为原生 Kotlin + Jetpack Compose 工程，位于 `android/`，使用 Gradle 8.9 / AGP 8.7 构建，需要 JDK 17 与 Android SDK（platform 35、build-tools 35.0.0）：
 
 ```bash
-# 添加 Rust Android 目标
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cd android
 
-# 安装打包工具
-cargo install cargo-apk --version 0.10.0 --locked
+# 构建已签名的 Release APK（产物：app/build/outputs/apk/release/app-release.apk）
+./gradlew :app:assembleRelease
 
-# 指定 SDK / NDK 后构建（同时产出 arm64-v8a、armeabi-v7a、x86_64 通用包）
-export ANDROID_HOME=/path/to/android-sdk
-export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973
-cargo apk build --release -p downloader-app
-
-# 产物：target/release/apk/downloader.apk
+# 运行单元测试（核心逻辑 + Robolectric Compose 界面与端到端下载测试）
+./gradlew :app:testDebugUnitTest
 ```
 
-- 包名 `com.silencn.downloader`，最低 Android 7.0（API 24），目标 API 34
-- 下载目录默认是应用专属外部目录 `Android/data/com.silencn.downloader/files/Downloader`（无需存储权限，文件管理器可访问）；任务与设置保存在应用私有目录
-- **字体**：直接读取 Android 系统字体（`/system/fonts` 等），使用系统自带的 Noto Sans CJK / 泰 / 老 / 缅 / 高棉字体
-- **当前限制**：尚未接入 Android 前台服务，切到后台或锁屏后系统可能暂停进程，长任务建议保持应用在前台；开机自启动在 Android 上隐藏，已完成任务的「打开文件夹」会改为在状态栏显示保存路径
+- 包名 `com.silencn.downloader`，最低 Android 7.0（API 24），目标 API 35；纯 Kotlin/JVM 字节码，单 APK 通用（无 ABI 限制）
+- **签名与升级**：沿用仓库内 `android/android.keystore`（项目自签名，口令公开用于 CI 复现），证书与旧版 APK 一致，可直接覆盖升级；`tasks.json` / `settings.json` 字段名与旧版相同，升级后任务列表与设置自动保留
+- **下载引擎**：OkHttp 多线程分段（1~32 连接，仅服务端支持 Range 时多段）、分段级断点续传（`.downloading` 临时文件）、令牌桶全局限速、失败自动重试、同时任务数调度与排队、定时下载、HTTP/SOCKS 代理、自定义 User-Agent / Referer、重名自动重命名
+- **前台服务**：`DownloadService`（`dataSync` 前台服务类型 + `PARTIAL_WAKE_LOCK`）显示常驻进度通知，切后台或锁屏后持续下载；任务完成发出通知并播放提示音（Android 13+ 首次启动会请求通知权限）
+- **本地 HTTP API**：与桌面端一致监听 `127.0.0.1:16888`，提供 `/api/health`、`/api/tasks`（GET / POST），同样允许浏览器扩展（`*-extension://`）跨域调用
+- **下载目录**：默认 `Android/data/com.silencn.downloader/files/Downloader`（应用专属外部目录，无需存储权限，文件管理器可访问）；任务与设置保存在应用私有目录；「恢复默认设置」也会回到该目录
+- **界面**：Material 3 Expressive 配色与组件，侧边抽屉导航（全部 / 下载中 / 已完成 / 已暂停 / 失败 / 回收站与计数）、搜索、统计卡片与实时速度、批量操作、回收站、新建任务（URL / 文件名 / 连接数 / 定时日期时间选择）与设置弹窗；支持从系统分享面板发送文本或链接到应用自动弹出新建任务
+- **限制**：Android 不提供开机自启动；已完成任务的「打开文件夹」改为底部提示条显示保存路径
 
 ### 平台特定依赖
 
@@ -240,14 +248,14 @@ cargo apk build --release -p downloader-app
 | macOS | ARM64 (Apple Silicon) | `aarch64-apple-darwin` | macos-15 |
 | Linux | x86_64 | `x86_64-unknown-linux-gnu` | ubuntu-22.04 |
 | Linux | ARM64 | `aarch64-unknown-linux-gnu` | ubuntu-24.04-arm |
-| Android | arm64-v8a / armeabi-v7a / x86_64 | `downloader-android.apk`（cargo-apk） | ubuntu-latest (SDK/NDK) |
+| Android | 通用（Kotlin/JVM） | `downloader-android.apk`（原生 Kotlin + Compose，Gradle 构建） | ubuntu-latest (JDK 17 + Android SDK 35) |
 
 每个目标产出：
 
 - **归档包**（可直接解压运行，内含 `downloader-app` 可执行文件、`README.md` 与两套浏览器扩展目录）：Windows 为 `.zip`，macOS / Linux 为 `.tar.gz`
 - **独立可执行文件**：`downloader-<target>`（Windows 为 `.exe`），方便脚本直接下载使用
 - **浏览器扩展包**：`downloader-extension-chromium-v*.zip`、`downloader-extension-firefox-v*.zip`（随 Linux x86_64 任务上传）
-- **Android 安装包**：`downloader-android.apk`（通用包，含 arm64-v8a / armeabi-v7a / x86_64，使用仓库内项目自签名密钥签名）
+- **Android 安装包**：`downloader-android.apk`（通用包，无 ABI 限制，使用仓库内项目自签名密钥签名）
 
 本地交叉编译示例：
 
@@ -333,7 +341,7 @@ python3 browser-extension/build.py --zip    # 额外生成 dist/downloader-exten
 
 CORS 仅放行浏览器扩展来源（`chrome-extension://`、`moz-extension://` 等 `*-extension://`）与本机 `localhost` / `127.0.0.1` 调试来源，普通网页无法调用本地接口。
 
-默认下载目录：系统「下载」文件夹下的 `Downloader/` 子目录。
+桌面端默认下载目录：系统「下载」文件夹下的 `Downloader/` 子目录；Android 端为应用专属外部目录 `Android/data/com.silencn.downloader/files/Downloader`。两端本地服务均监听 `127.0.0.1:16888`（仅应用运行期间可用）。
 
 ## License
 

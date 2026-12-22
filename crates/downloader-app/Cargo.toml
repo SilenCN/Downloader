@@ -4,11 +4,10 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
-description = "基于 egui 的原生下载管理器（桌面 + Android）"
+description = "基于 egui 的原生下载管理器（桌面）"
 
 [lib]
 name = "downloader_app"
-crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 downloader-core = { path = "../downloader-core" }
@@ -26,44 +25,7 @@ image = "0.25"
 chrono = { version = "0.4", features = ["clock"] }
 # 读取系统字体（按语言选择 CJK / 东南亚 / 拉丁字体）
 fontdb = { version = "0.24", default-features = false, features = ["std", "fs"] }
-log = "0.4"
 
-[target.'cfg(not(target_os = "android"))'.dependencies]
+# 桌面原生窗口
 eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 
-[target.'cfg(target_os = "android")'.dependencies]
-eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "android-native-activity"] }
-winit = { version = "0.30", features = ["android-native-activity"] }
-android_logger = "0.14"
-# 直接调用 Android JNI 查询系统栏安全区并设置全面屏布局
-jni-sys = "0.3"
-
-[package.metadata.android]
-package = "com.silencn.downloader"
-apk_name = "downloader"
-build_targets = ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"]
-resources = "android-res"
-
-[package.metadata.android.sdk]
-min_sdk_version = 24
-target_sdk_version = 34
-
-[[package.metadata.android.uses_permission]]
-name = "android.permission.INTERNET"
-
-[[package.metadata.android.uses_permission]]
-name = "android.permission.ACCESS_NETWORK_STATE"
-
-[package.metadata.android.application]
-label = "Downloader"
-icon = "@mipmap/ic_launcher"
-theme = "@android:style/Theme.DeviceDefault.NoActionBar"
-uses_cleartext_traffic = true
-
-[package.metadata.android.application.activity]
-config_changes = "orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize|uiMode"
-
-# 发布签名：使用仓库内置的项目自签名密钥（口令公开，便于 CI 复现构建）
-[package.metadata.android.signing.release]
-path = "android.keystore"
-keystore_password = "downloader"
