@@ -289,8 +289,8 @@ fun DownloaderRoot(
                         initialUrl = initialUrl,
                         strings = strings,
                         onDismiss = { showNewTask = false },
-                        onConfirm = { url, fileName, conns, scheduledAt ->
-                            engine.addTask(url, fileName, conns, scheduledAt)
+                        onConfirm = { url, fileName, conns, scheduledAt, saveDir ->
+                            engine.addTask(url, fileName, conns, scheduledAt, saveDir)
                         },
                         onCreated = { scheduled ->
                             showNewTask = false

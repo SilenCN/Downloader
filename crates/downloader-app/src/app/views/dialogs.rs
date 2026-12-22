@@ -149,6 +149,20 @@ impl DownloaderApp {
         }
         ui.add_space(14.0);
 
+        // 保存目录（可选，留空使用默认目录）
+        field_label(ui, p, t(Key::FieldSaveDir));
+        ui.add_space(6.0);
+        let save_w = if compact { form_w } else { 520.0 };
+        save_dir_editor(
+            ui,
+            p,
+            &mut self.dialog.save_dir,
+            t(Key::HintTaskSaveDir),
+            save_w,
+            lang,
+        );
+        ui.add_space(14.0);
+
         // 定时下载
         if compact {
             checkbox_touch(
@@ -520,7 +534,7 @@ fn settings_body(
         });
         field_row(ui, p, t(Key::FieldSaveDir), compact, |ui| {
             let w = ui.available_width();
-            path_input(ui, p, &mut draft.save_dir, t(Key::HintSaveDir), w);
+            save_dir_editor(ui, p, &mut draft.save_dir, t(Key::HintSaveDir), w, lang);
         });
         field_row(ui, p, t(Key::LabelConnections), compact, |ui| {
             text_input(ui, p, connections, "8", num_w);
@@ -693,4 +707,51 @@ fn settings_footer(
             }
         });
     });
+}
+
+/// 保存目录输入框 + 文件夹选择按钮
+fn save_dir_editor(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    value: &mut String,
+    hint: &str,
+    width: f32,
+    lang: Language,
+) {
+    let btn_w = 46.0;
+    let gap = 8.0;
+    let input_w = (width - btn_w - gap).max(120.0);
+    ui.horizontal(|ui| {
+        path_input(ui, p, value, hint, input_w);
+        ui.add_space(gap);
+        let resp = outlined_button(ui, p, "…", 42.0);
+        if resp
+            .on_hover_text(i18n::t(lang, Key::FieldSaveDir))
+            .clicked()
+        {
+            if let Some(dir) = pick_folder(value) {
+                *value = dir;
+            }
+        }
+    });
+}
+
+/// 调用系统文件夹选择器，返回所选目录路径
+fn pick_folder(current: &str) -> Option<String> {
+    let mut dialog = rfd::FileDialog::new();
+    let trimmed = current.trim();
+    if !trimmed.is_empty() {
+        let path = super::super::actions::expand_tilde(trimmed);
+        let dir = if path.is_dir() {
+            path
+        } else {
+            path.parent().map(|p| p.to_path_buf()).unwrap_or_default()
+        };
+        if dir.is_dir() {
+            dialog = dialog.set_directory(dir);
+        }
+    }
+    dialog
+        .pick_folder()
+        .map(|p| p.to_string_lossy().into_owned())
 }

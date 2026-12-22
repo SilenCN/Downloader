@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """从 Rust 端语言文件生成 Android 文案资源。
 
-Rust 桌面端与 Android 端共用一套 153 条文案键：解析
+Rust 桌面端与 Android 端共用一套 155 条文案键：解析
 `crates/downloader-app/src/i18n/locales/*.rs` 的 `match Key` 分支，
 输出 `app/src/main/assets/i18n.json`（`{语言代码: {键: 文案}}`）。
 修改任意一端文案后重新执行本脚本即可保持 17 种语言同步。

@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
@@ -44,12 +45,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.silencn.downloader.data.AppSettings
+import com.silencn.downloader.data.StorageAccess
 import com.silencn.downloader.i18n.I18n
 import com.silencn.downloader.i18n.Strings
 
@@ -63,6 +66,7 @@ fun SettingsDialog(
     onSave: (AppSettings) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     var saveDir by rememberSaveable { mutableStateOf(settings.saveDir) }
     var connections by rememberSaveable { mutableStateOf(settings.connections.toString()) }
     var maxTasks by rememberSaveable { mutableStateOf(settings.maxConcurrentTasks.toString()) }
@@ -81,6 +85,14 @@ fun SettingsDialog(
     }
     var error by remember { mutableStateOf<String?>(null) }
     var langExpanded by remember { mutableStateOf(false) }
+    val pickFolder = rememberFolderPicker { picked ->
+        if (picked == null) {
+            error = strings.t("ErrSaveDir")
+        } else {
+            saveDir = picked
+            error = null
+        }
+    }
 
     val maxHeight = (LocalConfiguration.current.screenHeightDp.dp - 56.dp).coerceAtLeast(280.dp)
 
@@ -106,8 +118,13 @@ fun SettingsDialog(
             error = strings.t("ErrConnNum")
             return
         }
+        val targetDir = saveDir.trim().ifBlank { defaults.saveDir }
+        if (!StorageAccess.ensureWritable(context, targetDir)) {
+            error = strings.t("ErrSaveDir")
+            return
+        }
         val updated = settings.copy(
-            saveDir = saveDir.trim().ifBlank { defaults.saveDir },
+            saveDir = targetDir,
             connections = conn,
             maxConcurrentTasks = (maxTasks.trim().toIntOrNull() ?: 4).coerceIn(1, 16),
             speedLimitBps = (speedKb.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L) * 1024L,
@@ -184,8 +201,16 @@ fun SettingsDialog(
                         SettingsField(
                             label = strings.t("FieldSaveDir"),
                             value = saveDir,
-                            onValueChange = { saveDir = it },
+                            onValueChange = { saveDir = it; error = null },
                             hint = strings.t("HintSaveDir"),
+                            trailingIcon = {
+                                IconButton(onClick = { pickFolder() }) {
+                                    Icon(
+                                        Icons.Rounded.FolderOpen,
+                                        contentDescription = strings.t("FieldSaveDir"),
+                                    )
+                                }
+                            },
                         )
                         SettingsField(
                             label = strings.t("LabelConnections"),
@@ -347,6 +372,7 @@ private fun SettingsField(
     onValueChange: (String) -> Unit,
     hint: String,
     keyboardType: KeyboardType = KeyboardType.Text,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -355,6 +381,7 @@ private fun SettingsField(
         supportingText = { Text(hint) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        trailingIcon = trailingIcon,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
     )

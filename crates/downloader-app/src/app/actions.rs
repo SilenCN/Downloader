@@ -52,6 +52,22 @@ impl DownloaderApp {
             None
         };
 
+        // 自定义保存目录（留空使用默认目录）
+        let save_dir_raw = self.dialog.save_dir.trim().to_string();
+        let save_dir = if save_dir_raw.is_empty() {
+            None
+        } else {
+            let path = expand_tilde(&save_dir_raw);
+            let usable = std::fs::create_dir_all(&path)
+                .map(|_| path.is_dir())
+                .unwrap_or(false);
+            if !usable {
+                self.dialog.error = self.t(Key::ErrSaveDir).to_string();
+                return;
+            }
+            Some(path)
+        };
+
         let file_name = self.dialog.file_name.trim().to_string();
         let name_opt = if file_name.is_empty() {
             None
@@ -59,14 +75,20 @@ impl DownloaderApp {
             Some(file_name)
         };
         let service = self.facade.service();
-        let result =
-            self.run_async(service.add_task_with_options(url, name_opt, scheduled_at, connections));
+        let result = self.run_async(service.add_task_with_options(
+            url,
+            name_opt,
+            scheduled_at,
+            connections,
+            save_dir,
+        ));
 
         match result {
             Ok(_) => {
                 self.dialog.open = false;
                 self.dialog.url.clear();
                 self.dialog.file_name.clear();
+                self.dialog.save_dir.clear();
                 self.dialog.connections.clear();
                 self.dialog.schedule_enabled = false;
                 self.dialog.error.clear();
@@ -173,6 +195,20 @@ impl DownloaderApp {
             self.set_error_status(Key::StatusOpenFolderFailed, &[&msg]);
         }
     }
+}
+
+/// 将 `~` 或 `~/...` 展开为用户主目录
+pub(crate) fn expand_tilde(input: &str) -> std::path::PathBuf {
+    if input == "~" {
+        if let Some(home) = dirs::home_dir() {
+            return home;
+        }
+    } else if let Some(rest) = input.strip_prefix("~/") {
+        if let Some(home) = dirs::home_dir() {
+            return home.join(rest);
+        }
+    }
+    std::path::PathBuf::from(input)
 }
 
 /// 解析定时日期时间

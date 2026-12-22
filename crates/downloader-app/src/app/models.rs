@@ -68,6 +68,8 @@ pub(crate) struct NewTaskDialog {
     pub(crate) focus_url: bool,
     pub(crate) url: String,
     pub(crate) file_name: String,
+    /// 自定义保存目录（留空则使用设置中的默认保存目录）
+    pub(crate) save_dir: String,
     pub(crate) connections: String,
     pub(crate) schedule_enabled: bool,
     pub(crate) schedule_date: String, // YYYY-MM-DD

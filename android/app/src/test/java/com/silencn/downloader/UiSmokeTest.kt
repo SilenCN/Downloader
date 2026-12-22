@@ -1,5 +1,6 @@
 package com.silencn.downloader
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.silencn.downloader.data.DownloadEngine
+import com.silencn.downloader.data.StorageAccess
 import com.silencn.downloader.data.TaskState
 import com.silencn.downloader.i18n.I18n
 import com.silencn.downloader.ui.DownloaderRoot
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -136,8 +139,21 @@ class UiSmokeTest {
         }
         val port = server.localPort
         try {
-            val engine = DownloadEngine.init(ApplicationProvider.getApplicationContext())
+            val appContext = ApplicationProvider.getApplicationContext<Context>()
+            // 清理上次测试留下的任务与设置，保证断言与截图可复现
+            File(appContext.filesDir, "tasks.json").delete()
+            File(appContext.filesDir, "settings.json").delete()
+            val engine = DownloadEngine.init(appContext)
             val t = strings()
+
+            // SAF 目录树 URI -> 本机路径映射
+            val treeUri = android.net.Uri.parse(
+                "content://com.android.externalstorage.documents/tree/primary%3ADownload%2Fsub",
+            )
+            assertEquals(
+                File(android.os.Environment.getExternalStorageDirectory(), "Download/sub").absolutePath,
+                StorageAccess.pickerUriToPath(appContext, treeUri),
+            )
             composeRule.setContent {
                 DownloaderRoot(sharedUrl = null, onSharedUrlConsumed = {})
             }
@@ -157,7 +173,16 @@ class UiSmokeTest {
             // 通过本地 HTTP 代理实际下载（同时验证代理配置、4 分段并发与断点落盘）
             engine.updateSettings(engine.settingsSnapshot().apply { proxy = "http://127.0.0.1:$port" })
             val url = "http://mirrors.example.com/ubuntu-releases/24.04/ubuntu-24.04.2-desktop-amd64.iso"
-            val added = runBlocking { engine.addTask(url, "ubuntu-24.04.2-desktop-amd64.iso", 4, null) }
+            val customDir = File(appContext.getExternalFilesDir(null), "CustomDownloads")
+            val added = runBlocking {
+                engine.addTask(
+                    url,
+                    "ubuntu-24.04.2-desktop-amd64.iso",
+                    4,
+                    null,
+                    customDir.absolutePath,
+                )
+            }
             assertTrue("addTask failed: ${added.exceptionOrNull()}", added.isSuccess)
             val finished = runBlocking {
                 withTimeout(20_000) {
@@ -171,6 +196,7 @@ class UiSmokeTest {
             }
             val task = finished.tasks.first { it.task.fileName == "ubuntu-24.04.2-desktop-amd64.iso" }.task
             val saved = File(task.savePath)
+            assertEquals(customDir.absolutePath, saved.parentFile?.absolutePath)
             assertTrue("saved file missing: ${task.savePath}", saved.exists())
             assertArrayEquals(data, saved.readBytes())
 

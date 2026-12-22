@@ -28,4 +28,5 @@ fontdb = { version = "0.24", default-features = false, features = ["std", "fs"] 
 
 # 桌面原生窗口
 eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+rfd = "0.18.0"
 

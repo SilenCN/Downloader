@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.silencn.downloader.data.DownloadTask
+import com.silencn.downloader.data.StorageAccess
 import com.silencn.downloader.data.formatDateOnly
 import com.silencn.downloader.data.formatTimeOnly
 import com.silencn.downloader.i18n.Strings
@@ -66,12 +68,19 @@ fun NewTaskDialog(
     initialUrl: String,
     strings: Strings,
     onDismiss: () -> Unit,
-    onConfirm: suspend (url: String, fileName: String?, connections: Int?, scheduledAtMillis: Long?) -> Result<DownloadTask>,
+    onConfirm: suspend (
+        url: String,
+        fileName: String?,
+        connections: Int?,
+        scheduledAtMillis: Long?,
+        saveDir: String?,
+    ) -> Result<DownloadTask>,
     onCreated: (scheduled: Boolean) -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf(initialUrl) }
     var fileName by rememberSaveable { mutableStateOf("") }
     var connections by rememberSaveable { mutableStateOf("") }
+    var saveDir by rememberSaveable { mutableStateOf("") }
     var scheduleEnabled by rememberSaveable { mutableStateOf(false) }
     var scheduleMillis by rememberSaveable { mutableLongStateOf(0L) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -81,6 +90,14 @@ fun NewTaskDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val maxHeight = (LocalConfiguration.current.screenHeightDp.dp - 56.dp).coerceAtLeast(240.dp)
+    val pickFolder = rememberFolderPicker { picked ->
+        if (picked == null) {
+            error = strings.t("ErrSaveDir")
+        } else {
+            saveDir = picked
+            error = null
+        }
+    }
 
     fun showDatePicker() {
         val base = if (scheduleMillis > 0) scheduleMillis else System.currentTimeMillis() + 5 * 60 * 1000L
@@ -143,6 +160,11 @@ fun NewTaskDialog(
             error = strings.t("ErrConnNum")
             return
         }
+        val taskDir = saveDir.trim().ifEmpty { null }
+        if (taskDir != null && !StorageAccess.ensureWritable(context, taskDir)) {
+            error = strings.t("ErrSaveDir")
+            return
+        }
         var scheduledAt: Long? = null
         if (scheduleEnabled) {
             if (scheduleMillis <= 0L) {
@@ -158,7 +180,13 @@ fun NewTaskDialog(
         error = null
         busy = true
         scope.launch {
-            val result = onConfirm(trimmed, fileName.trim().ifBlank { null }, connValue, scheduledAt)
+            val result = onConfirm(
+                trimmed,
+                fileName.trim().ifBlank { null },
+                connValue,
+                scheduledAt,
+                taskDir,
+            )
             busy = false
             if (result.isSuccess) {
                 onCreated(scheduledAt != null)
@@ -261,6 +289,30 @@ fun NewTaskDialog(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !busy,
+                        )
+                        OutlinedTextField(
+                            value = saveDir,
+                            onValueChange = { saveDir = it; error = null },
+                            label = { Text(strings.t("FieldSaveDir")) },
+                            placeholder = {
+                                Text(
+                                    strings.t("HintTaskSaveDir"),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy,
+                            trailingIcon = {
+                                IconButton(onClick = { if (!busy) pickFolder() }) {
+                                    Icon(
+                                        Icons.Rounded.FolderOpen,
+                                        contentDescription = strings.t("FieldSaveDir"),
+                                    )
+                                }
+                            },
                         )
 
                         Surface(

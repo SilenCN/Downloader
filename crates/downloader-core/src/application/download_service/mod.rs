@@ -109,14 +109,25 @@ impl DownloadService {
         }
     }
 
-    /// 创建新任务（可选：定时、连接数覆盖）
+    /// 创建新任务（可选：定时、连接数、保存目录覆盖）
     pub async fn add_task_with_options(
         &self,
         url: String,
         file_name: Option<String>,
         scheduled_at: Option<chrono::DateTime<Utc>>,
         connections: Option<usize>,
+        save_dir: Option<std::path::PathBuf>,
     ) -> Result<TaskSnapshot, CoreError> {
+        let save_dir = match save_dir {
+            Some(dir) if !dir.as_os_str().is_empty() => {
+                std::fs::create_dir_all(&dir)?;
+                if !dir.is_dir() {
+                    return Err(CoreError::Io(format!("保存目录不可用: {}", dir.display())));
+                }
+                dir.to_string_lossy().into_owned()
+            }
+            _ => self.settings.get().save_dir,
+        };
         let meta = self.http.probe(&url).await?;
         let name = file_name
             .filter(|s| !s.trim().is_empty())
@@ -124,7 +135,7 @@ impl DownloadService {
             .unwrap_or_else(|| derive_name_from_url(&url));
 
         let conns = connections.unwrap_or_else(|| self.settings.connections());
-        let mut task = DownloadTask::new(url, name, self.settings.get().save_dir, conns);
+        let mut task = DownloadTask::new(url, name, save_dir, conns);
         task.total_size = meta.total_size;
         task.segments = build_segments(task.total_size, task.connections);
 
@@ -152,7 +163,7 @@ impl DownloadService {
         url: String,
         file_name: Option<String>,
     ) -> Result<TaskSnapshot, CoreError> {
-        self.add_task_with_options(url, file_name, None, None).await
+        self.add_task_with_options(url, file_name, None, None, None).await
     }
 
     /// 用例：列出所有任务（不含回收站）

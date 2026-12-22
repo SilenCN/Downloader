@@ -202,6 +202,7 @@ class DownloadEngine private constructor(context: Context) {
         fileName: String? = null,
         connections: Int? = null,
         scheduledAtMillis: Long? = null,
+        saveDir: String? = null,
     ): Result<DownloadTask> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = url.trim()
@@ -209,12 +210,14 @@ class DownloadEngine private constructor(context: Context) {
                 "链接必须以 http:// 或 https:// 开头"
             }
             val snapshot = synchronized(lock) { settings.copy() }
+            val targetDir = saveDir?.trim()?.takeIf { it.isNotEmpty() } ?: snapshot.saveDir
+            require(StorageAccess.ensureWritable(appContext, targetDir)) { "保存目录不可用或没有写入权限" }
+            val dir = File(targetDir)
             val probe = probeUrl(trimmed, snapshot, client)
             val chosenName = fileName?.takeIf { it.isNotBlank() }?.let { sanitizeFileName(it) }
                 ?: probe.suggestedName?.let { sanitizeFileName(it) }
                 ?: sanitizeFileName(deriveNameFromUrl(trimmed))
             val conns = (connections ?: snapshot.connections).coerceIn(1, 32)
-            val saveDir = File(snapshot.saveDir).apply { runCatching { mkdirs() } }
             val segments = if (probe.totalSize != null && probe.totalSize > 0 && probe.acceptsRanges) {
                 buildSegments(probe.totalSize, conns)
             } else {
@@ -225,7 +228,7 @@ class DownloadEngine private constructor(context: Context) {
                 id = UUID.randomUUID().toString(),
                 url = trimmed,
                 fileName = chosenName,
-                savePath = File(saveDir, chosenName).absolutePath,
+                savePath = File(dir, chosenName).absolutePath,
                 totalSize = probe.totalSize,
                 state = if (scheduled != null) TaskState.Scheduled else TaskState.Queued,
                 connections = conns,
@@ -361,8 +364,12 @@ class DownloadEngine private constructor(context: Context) {
                 if (active.size >= limit) break
                 t.state = TaskState.Downloading
                 t.error = null
-                val dir = File(settings.saveDir).apply { runCatching { mkdirs() } }
-                t.savePath = File(dir, t.fileName).absolutePath
+                if (t.savePath.isBlank()) {
+                    val dir = File(settings.saveDir).apply { runCatching { mkdirs() } }
+                    t.savePath = File(dir, t.fileName).absolutePath
+                } else {
+                    File(t.savePath).parentFile?.let { dir -> runCatching { dir.mkdirs() } }
+                }
                 val temp = tempFileFor(t)
                 if (!temp.exists() && t.segments.any { it.downloaded > 0 }) {
                     t.segments = t.segments.map { it.copy(downloaded = 0) }
