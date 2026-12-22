@@ -57,13 +57,13 @@
 
 - **跟随系统**：设置中的语言默认为「跟随系统」，按 `LC_ALL → LC_MESSAGES → LANG → LANGUAGE` 的顺序解析系统区域设置；无法识别时回退到简体中文。也可在「设置 → 语言」中手动指定，选择会写入 `settings.json` 并立即生效（含窗口标题与字体切换）。
 - **编译期完整性**：每种语言对应 `i18n/locales/<lang>.rs` 中的一个 `match Key`，Rust 编译器保证新增文案键时 17 种语言必须全部补齐；单元测试校验所有键在全部语言下非空、占位符替换正确、语言代码可往返解析。
-- **多文字字体链**：界面按语言切换 CJK 字形的优先级（简中 / 繁中 / 日文 / 韩文各自使用正确的地区字形），并补充泰文、老挝文、缅甸文、高棉文字体；拉丁与西里尔字母使用 Noto Sans。提供常规与 **Bold** 两套字重，用于 Material 3 的标题 / 标签层级。字体均为子集化文件（`crates/downloader-app/assets/fonts/`），随二进制内置，无需系统安装字体。
+- **系统字体**：不再随二进制内置字体，运行时通过 `fontdb` 扫描操作系统字体（Android 扫描 `/system/fonts` 等目录），按界面语言选用对应地区字形的 CJK 字体（简中 / 繁中 / 日文 / 韩文），并自动加载泰文、老挝文、缅甸文、高棉文与拉丁 / 西里尔字体；常规与 **Bold** 两套字重均取自系统字体（无粗体时退回常规）。二进制与 APK 因此显著变小。
 
-### 更新文案与字体
+### 更新文案
 
 - 修改文案：编辑 `crates/downloader-app/src/i18n/locales/*.rs`（界面）或 `browser-extension/src/i18n.js`（扩展），后者改完需重新执行 `python3 browser-extension/build.py --zip`。
 - 新增文案键：在 `crates/downloader-app/src/i18n/key.rs` 添加枚举变体，编译器会列出所有待补全的语言文件。
-- 文案新增了特殊字符 / 文字：执行 `python3 scripts/build-fonts.py` 重新生成并子集化全部界面字体，脚本会校验每种语言的每个字符都被字体链覆盖（需 `fonttools`：`pip install fonttools`）。
+- 界面文字由系统字体渲染：若目标系统缺少对应文字的字体，界面可能显示方块；桌面 Linux 建议安装 `fonts-noto-cjk` 与 `fonts-noto-core`（或发行版对应的 Noto 字体包）。
 
 ## 与 IDM 功能对照
 
@@ -157,17 +157,13 @@ Downloader/
 │   │   │   │   └── views/        # 视图渲染（侧边栏/顶栏/主面板/移动端/任务卡片/弹窗/组件）
 │   │   │   ├── bridge.rs         # 事件桥接（EventSink -> channel）
 │   │   │   ├── i18n/             # 国际化：Key / Language / locales/<lang>.rs（17 种语言）
-│   │   │   ├── fonts.rs          # 多语言字体链安装（按语言调整 CJK 字形优先级）
-│   │   │   ├── assets/fonts/     # 子集化字体（拉丁 / 中日韩 / 泰 / 老 / 缅 / 高棉）
+│   │   │   ├── fonts.rs          # 系统字体加载（按语言选择 CJK / 东南亚 / 拉丁字体）
 │   │   │   └── theme.rs          # 主题、配色与格式化工具
 │   │   ├── android-res/          # Android 启动图标（多密度 mipmap）
 │   │   ├── android.keystore      # 发布用项目自签名密钥（口令公开，供 CI 复现构建）
 │   │   └── icons/                # 桌面图标（PNG + SVG 源文件）
 │   └── downloader-desktop/       # 桌面可执行入口（产出 downloader-app 二进制）
 │       └── src/main.rs
-├── scripts/
-│   ├── build-fonts.py            # 字体子集化与字形覆盖校验
-│   └── font-charsets/            # 字符集基线
 ├── browser-extension/            # 浏览器扩展源码与构建脚本
 │   ├── src/                      # 共享的 background / popup / i18n 源码
 │   ├── manifest.chromium.json    # Chromium 系 manifest（MV3）
@@ -218,6 +214,7 @@ cargo apk build --release -p downloader-app
 
 - 包名 `com.silencn.downloader`，最低 Android 7.0（API 24），目标 API 34
 - 下载目录默认是应用专属外部目录 `Android/data/com.silencn.downloader/files/Downloader`（无需存储权限，文件管理器可访问）；任务与设置保存在应用私有目录
+- **字体**：直接读取 Android 系统字体（`/system/fonts` 等），使用系统自带的 Noto Sans CJK / 泰 / 老 / 缅 / 高棉字体
 - **当前限制**：尚未接入 Android 前台服务，切到后台或锁屏后系统可能暂停进程，长任务建议保持应用在前台；开机自启动在 Android 上隐藏，已完成任务的「打开文件夹」会改为在状态栏显示保存路径
 
 ### 平台特定依赖
@@ -226,6 +223,8 @@ cargo apk build --release -p downloader-app
   ```bash
   sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
     libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev libegl1-mesa-dev pkg-config
+  # 界面字体取自系统：建议安装中文字体与其他文字字体
+  sudo apt-get install fonts-noto-cjk fonts-noto-core
   ```
 - **Windows / macOS**：无需额外依赖，直接 `cargo build`
 

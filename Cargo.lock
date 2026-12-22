@@ -756,7 +756,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
 name = "downloader-app"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "android_logger",
  "axum",
@@ -765,6 +765,7 @@ dependencies = [
  "downloader-core",
  "eframe",
  "egui",
+ "fontdb",
  "image",
  "log",
  "opener",
@@ -774,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "downloader-core"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "async-trait",
  "axum",
@@ -795,7 +796,7 @@ dependencies = [
 
 [[package]]
 name = "downloader-desktop"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "downloader-app",
 ]
@@ -1074,6 +1075,17 @@ name = "foldhash"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
+
+[[package]]
+name = "fontdb"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2660c5e9157bf76d2db1294e4a9feba604ef610819a3b591088d0d8392a3290f"
+dependencies = [
+ "log",
+ "slotmap",
+ "tinyvec",
+]
 
 [[package]]
 name = "foreign-types"
