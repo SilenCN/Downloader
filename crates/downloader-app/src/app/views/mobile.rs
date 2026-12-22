@@ -32,8 +32,6 @@ impl DownloaderApp {
                     });
                 }
                 ui.add_space(12.0);
-                self.render_compact_bento(ui, p);
-                ui.add_space(14.0);
 
                 let filtered = self.filtered_tasks();
                 if filtered.is_empty() {
@@ -200,97 +198,9 @@ impl DownloaderApp {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     }
 
-    /// 紧凑统计区：全宽速度卡 + 一行三张等宽统计瓦片（不再横向滚动裁切）
-    fn render_compact_bento(&self, ui: &mut egui::Ui, p: &Palette) {
-        // 手机横屏等矮屏优先展示任务列表，隐藏统计区（分类胶囊里已有数量）
-        if ui.ctx().screen_rect().height() < 520.0 {
-            return;
-        }
-        let (total, active, completed, total_bytes, speed) = self.stats();
-        // 还没有任何任务时不展示全是 0 的统计区，让空态引导更突出
-        if total == 0 && self.search.is_empty() {
-            return;
-        }
-        let w = ui.available_width();
-        self.render_compact_speed_card(ui, p, w, 86.0, speed, active, total);
-        ui.add_space(8.0);
-
-        let gap = 8.0;
-        let tile_w = ((w - gap * 2.0) / 3.0).floor();
-        let last_w = (w - tile_w * 2.0 - gap * 2.0).max(tile_w);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            self.render_stat_tile(
-                ui,
-                p,
-                tile_w,
-                70.0,
-                self.t(Key::StatInProgress),
-                &active.to_string(),
-                p.secondary_container,
-                p.on_secondary_container,
-            );
-            self.render_stat_tile(
-                ui,
-                p,
-                tile_w,
-                70.0,
-                self.t(Key::StatCompleted),
-                &completed.to_string(),
-                p.tertiary_container,
-                p.on_tertiary_container,
-            );
-            self.render_stat_tile(
-                ui,
-                p,
-                last_w,
-                70.0,
-                self.t(Key::StatDownloaded),
-                &theme::format_bytes(total_bytes),
-                p.primary_container,
-                p.on_primary_container,
-            );
-        });
-    }
-
-    /// 紧凑统计瓦片：标题 + 大号数值（无冗余副标题）
-    #[allow(clippy::too_many_arguments)]
-    fn render_stat_tile(
-        &self,
-        ui: &mut egui::Ui,
-        p: &Palette,
-        w: f32,
-        h: f32,
-        label: &str,
-        value: &str,
-        bg: Color32,
-        fg: Color32,
-    ) {
-        let _ = p;
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), Sense::hover());
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, CornerRadius::same(20), bg);
-        let x0 = rect.left() + 12.0;
-        let value_size = if w < 100.0 { 18.5 } else { 21.0 };
-        painter.text(
-            egui::pos2(x0, rect.top() + 10.0),
-            Align2::LEFT_TOP,
-            theme::truncate_chars(label, 12),
-            theme::bold_font(10.5),
-            theme::with_alpha(fg, 210),
-        );
-        painter.text(
-            egui::pos2(x0, rect.bottom() - 10.0),
-            Align2::LEFT_BOTTOM,
-            theme::truncate_chars(value, 8),
-            theme::bold_font(value_size),
-            fg,
-        );
-    }
-
     /// 紧凑速度卡：左侧标题 / 速率 / 副标题，右侧迷你速度曲线
     #[allow(clippy::too_many_arguments)]
-    fn render_compact_speed_card(
+    pub(super) fn render_compact_speed_card(
         &self,
         ui: &mut egui::Ui,
         p: &Palette,

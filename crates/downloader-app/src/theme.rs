@@ -25,8 +25,6 @@ pub mod shape {
 
 /// M3 字体层级刻度（结合桌面密度微调）
 pub mod text {
-    /// Display：统计大数字
-    pub const DISPLAY: f32 = 38.0;
     /// Headline：页面标题
     pub const HEADLINE: f32 = 30.0;
     /// Title Large：弹窗标题

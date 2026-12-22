@@ -1,4 +1,4 @@
-//! 左侧导航栏（M3 Navigation Drawer / Rail）：品牌区、分类条目、底部折叠与版本。
+//! 左侧导航栏（M3 Navigation Drawer / Rail）：品牌区、分类条目、统计信息、底部折叠与版本。
 //! 移动端复用同一套分类导航，以覆盖式抽屉（Modal Navigation Drawer）呈现。
 
 use downloader_core::domain::TaskState;
@@ -15,8 +15,23 @@ impl DownloaderApp {
     pub(crate) fn render_sidebar(&mut self, ui: &mut egui::Ui, p: &Palette) {
         ui.add_space(2.0);
         self.render_brand(ui, p);
-        ui.add_space(20.0);
-        let _ = self.render_category_nav(ui, p);
+        ui.add_space(18.0);
+
+        // 中间区域（分类 + 统计）可滚动：窗口较矮时避免挤压底部
+        let body_h = (ui.available_height() - 34.0).max(80.0);
+        egui::ScrollArea::vertical()
+            .id_salt("sidebar_scroll")
+            .max_height(body_h)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let _ = self.render_category_nav(ui, p);
+                if !self.sidebar_collapsed {
+                    ui.add_space(10.0);
+                    self.render_sidebar_stats(ui, p);
+                }
+                ui.add_space(4.0);
+            });
 
         // 底部：版本号 + 折叠按钮
         let remaining = ui.available_height() - 34.0;
@@ -120,10 +135,21 @@ impl DownloaderApp {
                         ui.set_width(content_w);
                         ui.set_min_height(content_h);
                         self.render_brand(ui, p);
-                        ui.add_space(18.0);
-                        if self.render_category_nav(ui, p) {
-                            self.drawer_open = false;
-                        }
+                        ui.add_space(16.0);
+                        let body_h = (ui.available_height() - 26.0).max(80.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("mobile_drawer_scroll")
+                            .max_height(body_h)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                if self.render_category_nav(ui, p) {
+                                    self.drawer_open = false;
+                                }
+                                ui.add_space(10.0);
+                                self.render_sidebar_stats(ui, p);
+                                ui.add_space(4.0);
+                            });
                         let remaining = ui.available_height() - 26.0;
                         if remaining > 0.0 {
                             ui.add_space(remaining);
@@ -135,6 +161,85 @@ impl DownloaderApp {
                         ));
                     });
             });
+    }
+
+    /// 侧边栏 / 窄屏抽屉统计区：速度卡 + 三行统计（适配窄宽度，长文案自动省略）
+    pub(super) fn render_sidebar_stats(&self, ui: &mut egui::Ui, p: &Palette) {
+        if self.tasks.is_empty() {
+            return;
+        }
+        let (total, active, completed, total_bytes, speed) = self.stats();
+        let w = ui.available_width();
+        self.render_compact_speed_card(ui, p, w, 84.0, speed, active, total);
+        ui.add_space(8.0);
+        self.render_stat_row(
+            ui,
+            p,
+            self.t(Key::StatInProgress),
+            &active.to_string(),
+            p.secondary_container,
+            p.on_secondary_container,
+        );
+        ui.add_space(6.0);
+        self.render_stat_row(
+            ui,
+            p,
+            self.t(Key::StatCompleted),
+            &completed.to_string(),
+            p.tertiary_container,
+            p.on_tertiary_container,
+        );
+        ui.add_space(6.0);
+        self.render_stat_row(
+            ui,
+            p,
+            self.t(Key::StatDownloaded),
+            &theme::format_bytes(total_bytes),
+            p.primary_container,
+            p.on_primary_container,
+        );
+    }
+
+    /// 单行统计条：左侧标签 + 右侧数值（标签过长自动截断）
+    fn render_stat_row(
+        &self,
+        ui: &mut egui::Ui,
+        _p: &Palette,
+        label: &str,
+        value: &str,
+        bg: Color32,
+        fg: Color32,
+    ) {
+        let (rect, _) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), 40.0), Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, CornerRadius::same(16), bg);
+        let label_color = theme::with_alpha(fg, 215);
+        let value_galley = painter.layout_no_wrap(value.to_string(), theme::bold_font(15.0), fg);
+        let value_w = value_galley.size().x;
+        let label_max = (rect.width() - 24.0 - value_w - 10.0).max(24.0);
+        let mut label_text = label.to_string();
+        let mut label_galley =
+            painter.layout_no_wrap(label_text.clone(), theme::bold_font(11.0), label_color);
+        if label_galley.size().x > label_max {
+            let ratio = label_max / label_galley.size().x;
+            let keep = ((label.chars().count() as f32) * ratio).floor().max(1.0) as usize;
+            label_text = theme::truncate_chars(label, keep);
+            label_galley = painter.layout_no_wrap(label_text, theme::bold_font(11.0), label_color);
+        }
+        let label_h = label_galley.size().y;
+        let value_h = value_galley.size().y;
+        let cy = rect.center().y;
+        painter.galley(
+            egui::pos2(rect.left() + 12.0, cy - label_h * 0.5),
+            label_galley,
+            label_color,
+        );
+        painter.galley(
+            egui::pos2(rect.right() - 12.0 - value_w, cy - value_h * 0.5),
+            value_galley,
+            fg,
+        );
     }
 
     /// 品牌区：渐变感品牌块 + 名称 + 副标题

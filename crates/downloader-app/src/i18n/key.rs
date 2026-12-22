@@ -55,10 +55,14 @@ pub enum Key {
     // ---- 统计卡片 ----
     SelectAll,
     StatInProgress,
+    /// 统计卡片副标题（统计区已移至侧边栏，暂保留文案键与多语言翻译）
+    #[allow(dead_code)]
     StatActiveTasks,
     StatCompleted,
+    #[allow(dead_code)]
     StatAllDone,
     StatDownloaded,
+    #[allow(dead_code)]
     StatCumulative,
     SpeedTitle,
     SpeedSub,
