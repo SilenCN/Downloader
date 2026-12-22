@@ -40,9 +40,10 @@ jobs:
             bin: downloader-app
             ext: ''
             archive: tar.gz
-          # macOS Apple Silicon
+          # macOS Apple Silicon（在 Intel runner 上交叉编译 aarch64-apple-darwin，
+          # 避免 ARM64 runner 池排队超时）
           - name: macOS ARM64
-            os: macos-15
+            os: macos-15-intel
             target: aarch64-apple-darwin
             bin: downloader-app
             ext: ''
