@@ -756,7 +756,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
 name = "downloader-app"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "android_logger",
  "axum",
@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "downloader-core"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "async-trait",
  "axum",
@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "downloader-desktop"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "downloader-app",
 ]
