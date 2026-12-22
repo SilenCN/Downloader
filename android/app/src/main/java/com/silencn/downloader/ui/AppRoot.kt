@@ -180,7 +180,9 @@ fun DownloaderRoot(
                 drawerContent = {
                     DrawerContent(
                         category = category,
+                        tasks = tasks,
                         counts = counts,
+                        totalSpeed = state.totalSpeedBps,
                         strings = strings,
                         version = BuildConfig.VERSION_NAME,
                         onSelect = { selectedCategory ->
@@ -239,7 +241,6 @@ fun DownloaderRoot(
                         tasks = tasks,
                         visible = visible,
                         counts = counts,
-                        totalSpeed = state.totalSpeedBps,
                         query = search,
                         onQueryChange = { search = it },
                         selectedIds = selectedIds,

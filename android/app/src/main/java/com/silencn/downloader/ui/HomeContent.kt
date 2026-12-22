@@ -38,9 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.silencn.downloader.data.TaskState
 import com.silencn.downloader.data.TaskUi
-import com.silencn.downloader.data.formatBytes
 import com.silencn.downloader.i18n.Strings
 
 @Composable
@@ -51,7 +49,6 @@ fun TaskHomeContent(
     tasks: List<TaskUi>,
     visible: List<TaskUi>,
     counts: TaskCounts,
-    totalSpeed: Long,
     query: String,
     onQueryChange: (String) -> Unit,
     selectedIds: Set<String>,
@@ -88,12 +85,6 @@ fun TaskHomeContent(
                     onBatchResume = onBatchResume,
                     onBatchTrash = onBatchTrash,
                 )
-            }
-        }
-
-        if (tasks.isNotEmpty()) {
-            item(key = "stats") {
-                StatsSection(tasks = tasks, counts = counts, totalSpeed = totalSpeed, strings = strings)
             }
         }
 
@@ -242,48 +233,6 @@ private fun BatchBar(
                     onClick = onBatchTrash,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun StatsSection(tasks: List<TaskUi>, counts: TaskCounts, totalSpeed: Long, strings: Strings) {
-    val cs = MaterialTheme.colorScheme
-    val ext = LocalExtColors.current
-    val downloading = tasks.count { !it.task.inTrash && it.task.state == TaskState.Downloading }
-    val downloadedBytes = tasks.sumOf { it.task.downloaded }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SpeedCard(
-            speedBps = totalSpeed,
-            downloading = downloading,
-            total = counts.total,
-            strings = strings,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StatTile(
-                label = strings.t("StatInProgress"),
-                value = counts.active.toString(),
-                container = cs.secondaryContainer,
-                content = cs.onSecondaryContainer,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                label = strings.t("StatCompleted"),
-                value = counts.completed.toString(),
-                container = cs.tertiaryContainer,
-                content = cs.onTertiaryContainer,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                label = strings.t("StatDownloaded"),
-                value = formatBytes(downloadedBytes),
-                container = cs.primaryContainer,
-                content = cs.onPrimaryContainer,
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }

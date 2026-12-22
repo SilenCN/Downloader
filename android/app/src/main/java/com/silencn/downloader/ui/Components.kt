@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.silencn.downloader.data.formatSpeed
@@ -194,13 +195,16 @@ fun StatTile(
     container: Color,
     content: Color,
     modifier: Modifier = Modifier,
+    height: Dp = 78.dp,
+    valueFontSize: TextUnit = 20.sp,
+    hPadding: Dp = 12.dp,
 ) {
     Column(
         modifier = modifier
-            .height(78.dp)
+            .height(height)
             .clip(RoundedCornerShape(20.dp))
             .background(container)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = hPadding, vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
@@ -212,7 +216,7 @@ fun StatTile(
         )
         Text(
             text = value,
-            fontSize = 20.sp,
+            fontSize = valueFontSize,
             fontWeight = FontWeight.Bold,
             color = content,
             maxLines = 1,

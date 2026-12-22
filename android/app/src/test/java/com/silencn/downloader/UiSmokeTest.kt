@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -203,6 +204,16 @@ class UiSmokeTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("ubuntu-24.04.2-desktop-amd64.iso").assertIsDisplayed()
             saveScreenshot("home-tasks.png")
+
+            // 抽屉内统计信息
+            composeRule.onNodeWithContentDescription("Menu").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(t.t("SpeedTitle")).assertIsDisplayed()
+            composeRule.onNodeWithText(t.t("StatDownloaded")).assertIsDisplayed()
+            saveScreenshot("drawer.png")
+            // 点击抽屉中的当前分类关闭抽屉
+            composeRule.onAllNodesWithText(t.t("CatAll")).onLast().performClick()
+            composeRule.waitForIdle()
 
             // 设置弹窗
             composeRule.onNodeWithContentDescription(t.t("DialogSettingsTitle")).performClick()

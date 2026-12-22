@@ -3,6 +3,9 @@
 package com.silencn.downloader.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.silencn.downloader.data.TaskState
+import com.silencn.downloader.data.TaskUi
+import com.silencn.downloader.data.formatBytes
 import com.silencn.downloader.i18n.Strings
 
 /** 顶栏：菜单按钮 + 当前分类标题 + 主题切换 + 设置 */
@@ -92,11 +98,13 @@ fun DownloaderTopBar(
     }
 }
 
-/** 覆盖式导航抽屉：品牌区 + 6 个分类（数量徽标）+ 版本号 */
+/** 覆盖式导航抽屉：品牌区 + 6 个分类（数量徽标）+ 统计信息 + 版本号 */
 @Composable
 fun DrawerContent(
     category: Category,
+    tasks: List<TaskUi>,
     counts: TaskCounts,
+    totalSpeed: Long,
     strings: Strings,
     version: String,
     onSelect: (Category) -> Unit,
@@ -150,51 +158,117 @@ fun DrawerContent(
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
-            for (cat in Category.entries) {
-                val selected = cat == category
-                Surface(
-                    onClick = { onSelect(cat) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp)
-                        .heightIn(min = 52.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (selected) cs.secondaryContainer else Color.Transparent,
-                    contentColor = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                for (cat in Category.entries) {
+                    val selected = cat == category
+                    Surface(
+                        onClick = { onSelect(cat) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (selected) cs.secondaryContainer else Color.Transparent,
+                        contentColor = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
                     ) {
-                        Icon(
-                            imageVector = cat.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = strings.t(cat.labelKey),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        CountBadge(counts.of(cat), selected)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = cat.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = strings.t(cat.labelKey),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            CountBadge(counts.of(cat), selected)
+                        }
                     }
+                }
+
+                if (tasks.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    DrawerStats(tasks = tasks, counts = counts, totalSpeed = totalSpeed, strings = strings)
                 }
             }
 
-            Spacer(Modifier.weight(1f))
             Text(
                 text = "v$version",
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .padding(bottom = 4.dp),
+                    .padding(top = 8.dp, bottom = 2.dp),
+            )
+        }
+    }
+}
+
+/** 抽屉内的统计区：速度卡 + 三张统计瓦片（紧凑尺寸适配抽屉宽度） */
+@Composable
+private fun DrawerStats(
+    tasks: List<TaskUi>,
+    counts: TaskCounts,
+    totalSpeed: Long,
+    strings: Strings,
+) {
+    val cs = MaterialTheme.colorScheme
+    val downloading = tasks.count { !it.task.inTrash && it.task.state == TaskState.Downloading }
+    val downloadedBytes = tasks.sumOf { it.task.downloaded }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SpeedCard(
+            speedBps = totalSpeed,
+            downloading = downloading,
+            total = counts.total,
+            strings = strings,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            StatTile(
+                label = strings.t("StatInProgress"),
+                value = counts.active.toString(),
+                container = cs.secondaryContainer,
+                content = cs.onSecondaryContainer,
+                modifier = Modifier.weight(1f),
+                height = 64.dp,
+                valueFontSize = 17.sp,
+                hPadding = 8.dp,
+            )
+            StatTile(
+                label = strings.t("StatCompleted"),
+                value = counts.completed.toString(),
+                container = cs.tertiaryContainer,
+                content = cs.onTertiaryContainer,
+                modifier = Modifier.weight(1f),
+                height = 64.dp,
+                valueFontSize = 17.sp,
+                hPadding = 8.dp,
+            )
+            StatTile(
+                label = strings.t("StatDownloaded"),
+                value = formatBytes(downloadedBytes),
+                container = cs.primaryContainer,
+                content = cs.onPrimaryContainer,
+                modifier = Modifier.weight(1f),
+                height = 64.dp,
+                valueFontSize = 17.sp,
+                hPadding = 8.dp,
             )
         }
     }
