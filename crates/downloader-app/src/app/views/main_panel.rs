@@ -1,28 +1,23 @@
-//! 主内容区：标题区、Bento 统计区、搜索行与任务列表。
+//! 主内容区：M3 Large App Bar 标题区、Expressive 统计卡片、搜索行与任务列表。
 
 use downloader_core::domain::TaskSnapshot;
-use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, RichText, Sense, Stroke};
+use eframe::egui::{self, Align2, Color32, CornerRadius, Sense, Stroke};
 
 use crate::i18n::Key;
-use crate::theme::{self, Palette};
+use crate::theme::{self, shape, text, Palette};
 
 use super::super::models::Category;
 use super::super::DownloaderApp;
-use super::widgets::primary_button;
-
-/// 给颜色设置指定透明度
-fn with_alpha(c: Color32, a: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a)
-}
+use super::widgets::{checkbox, filled_button};
 
 impl DownloaderApp {
     pub(crate) fn render_main(&mut self, ui: &mut egui::Ui, p: &Palette) {
         self.render_header(ui, p);
-        ui.add_space(14.0);
+        ui.add_space(18.0);
         self.render_bento(ui, p);
-        ui.add_space(12.0);
+        ui.add_space(14.0);
         self.render_search_row(ui, p);
-        ui.add_space(8.0);
+        ui.add_space(6.0);
 
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -35,12 +30,12 @@ impl DownloaderApp {
 
                 if self.category != Category::Trash {
                     self.render_select_all_row(ui, p, &filtered);
-                    ui.add_space(6.0);
+                    ui.add_space(4.0);
                 }
 
                 for task in filtered {
                     self.render_task_card(ui, p, &task);
-                    ui.add_space(10.0);
+                    ui.add_space(12.0);
                 }
             });
     }
@@ -64,7 +59,7 @@ impl DownloaderApp {
         ui.horizontal(|ui| {
             let all_selected = self.selected.len() == filtered.len() && !filtered.is_empty();
             let mut check = all_selected;
-            if ui.checkbox(&mut check, "").clicked() {
+            if checkbox(ui, p, &mut check, "").clicked() {
                 if all_selected {
                     self.selected.clear();
                 } else {
@@ -72,54 +67,102 @@ impl DownloaderApp {
                 }
             }
             let label = self.tf(Key::SelectAll, &[&filtered.len().to_string()]);
-            ui.label(RichText::new(label).size(11.0).color(p.text_dim));
+            ui.label(theme::regular(
+                text::LABEL_MEDIUM,
+                label,
+                p.on_surface_variant,
+            ));
         });
     }
 
-    // ============ Bento 统计区 ============
+    // ============ Expressive 统计区 ============
 
     fn render_bento(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let (total, active, completed, total_bytes, speed) = self.stats();
         let avail = ui.available_width();
-        let gap = 12.0_f32;
-        let big_w = (avail * 0.34).max(230.0);
-        let mini_w = ((avail - big_w - gap * 3.0) / 3.0).max(60.0);
-        let h = 106.0;
+        let gap = 14.0_f32;
+        let h = 124.0;
 
+        // 自适应布局：宽屏一行 4 卡；窄屏分两行（速度卡满宽 + 三张统计卡）
+        if avail < 760.0 {
+            self.render_speed_card(ui, p, avail, h, speed, active, total);
+            ui.add_space(12.0);
+            let mini_w = ((avail - gap * 2.0) / 3.0).max(80.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                self.render_three_minis(ui, p, mini_w, h, active, completed, total_bytes);
+            });
+            return;
+        }
+
+        let big_w = (avail * 0.34).max(240.0);
+        let mini_w = ((avail - big_w - gap * 3.0) / 3.0).max(70.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             self.render_speed_card(ui, p, big_w, h, speed, active, total);
-            self.render_mini_stat(
-                ui,
-                p,
-                mini_w,
-                h,
-                self.t(Key::StatInProgress),
-                &active.to_string(),
-                self.t(Key::StatActiveTasks),
-                p.info,
-            );
-            self.render_mini_stat(
-                ui,
-                p,
-                mini_w,
-                h,
-                self.t(Key::StatCompleted),
-                &completed.to_string(),
-                self.t(Key::StatAllDone),
-                p.success,
-            );
-            self.render_mini_stat(
-                ui,
-                p,
-                mini_w,
-                h,
-                self.t(Key::StatDownloaded),
-                &theme::format_bytes(total_bytes),
-                self.t(Key::StatCumulative),
-                p.warning,
-            );
+            self.render_three_minis(ui, p, mini_w, h, active, completed, total_bytes);
         });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_three_minis(
+        &self,
+        ui: &mut egui::Ui,
+        p: &Palette,
+        w: f32,
+        h: f32,
+        active: usize,
+        completed: usize,
+        total_bytes: u64,
+    ) {
+        self.render_mini_stat(
+            ui,
+            p,
+            w,
+            h,
+            self.t(Key::StatInProgress),
+            &active.to_string(),
+            self.t(Key::StatActiveTasks),
+            p.secondary_container,
+            p.on_secondary_container,
+        );
+        self.render_mini_stat(
+            ui,
+            p,
+            w,
+            h,
+            self.t(Key::StatCompleted),
+            &completed.to_string(),
+            self.t(Key::StatAllDone),
+            p.tertiary_container,
+            p.on_tertiary_container,
+        );
+        self.render_mini_stat(
+            ui,
+            p,
+            w,
+            h,
+            self.t(Key::StatDownloaded),
+            &theme::format_bytes(total_bytes),
+            self.t(Key::StatCumulative),
+            p.primary_container,
+            p.on_primary_container,
+        );
+    }
+
+    /// 卡片通用装饰：右上角大圆形色块 + 左上角小圆点，营造 M3 Expressive 的活泼感
+    fn paint_card_decor(painter: &egui::Painter, rect: egui::Rect, fg: Color32) {
+        // 全部限制在卡片内部，避免圆形溢出卡片边界
+        painter.circle_filled(
+            egui::pos2(rect.right() - 38.0, rect.top() + 38.0),
+            36.0,
+            theme::with_alpha(fg, 14),
+        );
+        painter.circle_filled(
+            egui::pos2(rect.right() - 86.0, rect.bottom() - 24.0),
+            11.0,
+            theme::with_alpha(fg, 10),
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -134,58 +177,66 @@ impl DownloaderApp {
         total: usize,
     ) {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), Sense::hover());
+        let hover_t =
+            ui.ctx()
+                .animate_bool_with_time(response.id.with("hover"), response.hovered(), 0.16);
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(14), p.panel);
-        painter.rect_stroke(
-            rect,
-            CornerRadius::same(14),
-            Stroke::new(1.0_f32, p.border),
-            egui::StrokeKind::Inside,
-        );
+        let radius = CornerRadius::same(shape::XL);
+        painter.rect_filled(rect, radius, p.primary);
+        Self::paint_card_decor(painter, rect, p.on_primary);
 
-        let x0 = rect.left() + 18.0;
+        let x0 = rect.left() + 22.0;
         painter.text(
-            egui::pos2(x0, rect.top() + 17.0),
+            egui::pos2(x0, rect.top() + 18.0),
             Align2::LEFT_TOP,
             self.t(Key::SpeedTitle),
-            FontId::new(11.0, egui::FontFamily::Proportional),
-            p.text_dim,
+            theme::bold_font(text::LABEL_MEDIUM),
+            theme::with_alpha(p.on_primary, 210),
         );
         painter.text(
-            egui::pos2(x0, rect.top() + 36.0),
+            egui::pos2(x0, rect.top() + 38.0),
             Align2::LEFT_TOP,
             theme::format_speed(speed),
-            FontId::new(28.0, egui::FontFamily::Proportional),
-            p.text,
+            theme::bold_font(text::DISPLAY),
+            p.on_primary,
         );
-        painter.text(
-            egui::pos2(x0, rect.bottom() - 16.0),
-            Align2::LEFT_BOTTOM,
-            self.tf(Key::SpeedSub, &[&active.to_string(), &total.to_string()]),
-            FontId::new(10.5, egui::FontFamily::Proportional),
-            p.text_faint,
+        let sub_text = self.tf(Key::SpeedSub, &[&active.to_string(), &total.to_string()]);
+        let sub_galley = painter.layout_no_wrap(
+            sub_text.clone(),
+            theme::font(text::LABEL_SMALL),
+            theme::with_alpha(p.on_primary, 200),
+        );
+        let sub_w = sub_galley.size().x;
+        painter.galley(
+            egui::pos2(x0, rect.bottom() - 18.0 - sub_galley.size().y),
+            sub_galley,
+            theme::with_alpha(p.on_primary, 200),
         );
 
-        // 右侧速度曲线
+        // 右侧速度曲线：避开副标题文字，避免长语言文案与曲线重叠
+        let chart_left = (rect.left() + w * 0.52).max(x0 + sub_w + 14.0);
         let chart = egui::Rect::from_min_max(
-            egui::pos2(rect.left() + w * 0.50, rect.top() + 28.0),
-            egui::pos2(rect.right() - 16.0, rect.bottom() - 24.0),
+            egui::pos2(chart_left, rect.top() + 32.0),
+            egui::pos2(rect.right() - 20.0, rect.bottom() - 36.0),
         );
-        if w >= 300.0 && charts_width_ok(chart) {
-            self.paint_speed_chart(ui, chart, p);
+        if charts_width_ok(chart) {
+            self.paint_speed_chart(ui, chart, p.on_primary);
         }
 
-        if response.hovered() {
+        if hover_t > 0.01 {
             ui.painter().rect_stroke(
                 rect,
-                CornerRadius::same(14),
-                Stroke::new(1.0_f32, with_alpha(p.accent, 110)),
+                radius,
+                Stroke::new(
+                    1.5_f32,
+                    theme::with_alpha(p.on_primary, (90.0 * hover_t) as u8),
+                ),
                 egui::StrokeKind::Inside,
             );
         }
     }
 
-    fn paint_speed_chart(&self, ui: &egui::Ui, rect: egui::Rect, p: &Palette) {
+    fn paint_speed_chart(&self, ui: &egui::Ui, rect: egui::Rect, color: Color32) {
         let history = &self.speed_history;
         if history.len() < 2 {
             return;
@@ -203,10 +254,10 @@ impl DownloaderApp {
             })
             .collect();
 
-        // 面积填充：顶部淡出到底部透明
+        // 面积填充：顶部半透明到底部透明
         let mut mesh = egui::Mesh::default();
-        let top_color = with_alpha(p.accent, 80);
-        let bottom_color = with_alpha(p.accent, 0);
+        let top_color = theme::with_alpha(color, 70);
+        let bottom_color = theme::with_alpha(color, 0);
         for pt in &points {
             mesh.colored_vertex(*pt, top_color);
             mesh.colored_vertex(egui::pos2(pt.x, rect.bottom()), bottom_color);
@@ -220,11 +271,11 @@ impl DownloaderApp {
         painter.add(egui::Shape::mesh(mesh));
         painter.add(egui::Shape::line(
             points.clone(),
-            Stroke::new(2.0_f32, p.accent),
+            Stroke::new(2.5_f32, color),
         ));
         if let Some(last) = points.last() {
-            painter.circle_filled(*last, 4.5, with_alpha(p.accent, 60));
-            painter.circle_filled(*last, 2.4, p.accent_hover);
+            painter.circle_filled(*last, 5.0, theme::with_alpha(color, 70));
+            painter.circle_filled(*last, 2.6, color);
         }
     }
 
@@ -238,48 +289,49 @@ impl DownloaderApp {
         title: &str,
         value: &str,
         sub: &str,
-        color: egui::Color32,
+        bg: Color32,
+        fg: Color32,
     ) {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), Sense::hover());
+        let hover_t =
+            ui.ctx()
+                .animate_bool_with_time(response.id.with("hover"), response.hovered(), 0.16);
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(14), p.panel);
-        painter.rect_stroke(
-            rect,
-            CornerRadius::same(14),
-            Stroke::new(1.0_f32, p.border),
-            egui::StrokeKind::Inside,
-        );
-        let x0 = rect.left() + 16.0;
-        painter.circle_filled(egui::pos2(x0 + 3.0, rect.top() + 20.0), 3.2, color);
+        let radius = CornerRadius::same(shape::XL);
+        painter.rect_filled(rect, radius, bg);
+        Self::paint_card_decor(painter, rect, fg);
+
+        let x0 = rect.left() + 20.0;
         painter.text(
-            egui::pos2(x0 + 12.0, rect.top() + 20.0),
-            Align2::LEFT_CENTER,
+            egui::pos2(x0, rect.top() + 20.0),
+            Align2::LEFT_TOP,
             title,
-            FontId::new(11.0, egui::FontFamily::Proportional),
-            p.text_dim,
+            theme::bold_font(text::LABEL_MEDIUM),
+            theme::with_alpha(fg, 210),
         );
         painter.text(
-            egui::pos2(x0, rect.top() + 38.0),
+            egui::pos2(x0, rect.top() + 42.0),
             Align2::LEFT_TOP,
             theme::truncate_chars(value, 10),
-            FontId::new(21.0, egui::FontFamily::Proportional),
-            p.text,
+            theme::bold_font(28.0),
+            fg,
         );
         painter.text(
-            egui::pos2(x0, rect.bottom() - 15.0),
+            egui::pos2(x0, rect.bottom() - 18.0),
             Align2::LEFT_BOTTOM,
             sub,
-            FontId::new(10.0, egui::FontFamily::Proportional),
-            p.text_faint,
+            theme::font(text::LABEL_SMALL),
+            theme::with_alpha(fg, 190),
         );
-        if response.hovered() {
+        if hover_t > 0.01 {
             ui.painter().rect_stroke(
                 rect,
-                CornerRadius::same(14),
-                Stroke::new(1.0_f32, with_alpha(color, 120)),
+                radius,
+                Stroke::new(1.5_f32, theme::with_alpha(fg, (80.0 * hover_t) as u8)),
                 egui::StrokeKind::Inside,
             );
         }
+        let _ = p;
     }
 
     // ============ 空态 ============
@@ -289,7 +341,7 @@ impl DownloaderApp {
         let is_trash = self.category == Category::Trash;
         let has_search = !self.search.is_empty();
         ui.vertical_centered(|ui| {
-            ui.add_space((available * 0.18).max(20.0));
+            ui.add_space((available * 0.14).max(20.0));
             let (icon, title, hint) = if is_trash {
                 (
                     "×",
@@ -305,23 +357,36 @@ impl DownloaderApp {
             } else {
                 ("↓", self.t(Key::EmptyTitle), self.t(Key::EmptyHint))
             };
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(76.0, 76.0), Sense::hover());
-            ui.painter()
-                .rect_filled(rect, CornerRadius::same(22), p.accent_soft);
-            ui.painter().text(
+            // Expressive 图形：大色调方块 + 两个漂浮圆点
+            let size = 104.0;
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), Sense::hover());
+            let painter = ui.painter();
+            let radius = CornerRadius::same(34);
+            painter.circle_filled(
+                egui::pos2(rect.right() - 6.0, rect.top() + 10.0),
+                20.0,
+                p.tertiary_container,
+            );
+            painter.circle_filled(
+                egui::pos2(rect.left() + 2.0, rect.bottom() - 12.0),
+                12.0,
+                p.secondary_container,
+            );
+            painter.rect_filled(rect, radius, p.primary_container);
+            painter.text(
                 rect.center(),
                 Align2::CENTER_CENTER,
                 icon,
-                FontId::new(34.0, egui::FontFamily::Proportional),
-                p.accent,
+                theme::bold_font(40.0),
+                p.on_primary_container,
             );
-            ui.add_space(14.0);
-            ui.label(RichText::new(title).size(18.0).strong().color(p.text));
+            ui.add_space(18.0);
+            ui.label(theme::bold(text::TITLE_LARGE, title, p.on_surface));
             ui.add_space(4.0);
-            ui.label(RichText::new(hint).size(12.0).color(p.text_dim));
+            ui.label(theme::regular(text::BODY, hint, p.on_surface_variant));
             if !is_trash && !has_search {
-                ui.add_space(18.0);
-                if primary_button(ui, p, self.t(Key::NewFirstTask), 36.0).clicked() {
+                ui.add_space(20.0);
+                if filled_button(ui, p, self.t(Key::NewFirstTask), 44.0).clicked() {
                     self.dialog.open = true;
                     self.dialog.focus_url = true;
                     self.dialog.error.clear();

@@ -4,7 +4,7 @@
 依赖系统 Noto 字体（Debian/Ubuntu: fonts-noto-core fonts-noto-cjk）与 fontTools：
   python3 scripts/build-fonts.py
 
-产物：
+产物（同时生成 Bold 版本：*-Bold*）：
   NotoSans-LatinCyrillic.ttf  Noto Sans（拉丁 / 西里尔 / 越南语）
   NotoSansSC-subset.ttf       简体中文子集（基线字表 + 界面文案）
   NotoSansTC-subset.ttf       繁体中文子集（Big5 常用字 + 界面文案）
@@ -30,6 +30,7 @@ SC_BASE_FILE = ROOT / "scripts" / "font-charsets" / "sc.txt"
 
 NOTO_TRUETYPE = Path("/usr/share/fonts/truetype/noto")
 NOTO_CJK_TTC = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
+NOTO_CJK_BOLD_TTC = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc")
 
 # NotoSansCJK-Regular.ttc 内的字体序号
 CJK_INDEX = {"jp": 0, "kr": 1, "sc": 2, "tc": 3}
@@ -160,10 +161,15 @@ def build_cjk() -> None:
     kr_chars = hangul_syllables() | locale_chars("ko") | locale_chars("ko_kp") | symbols
 
     print(f"[fonts] SC {len(sc_chars)} chars, TC {len(tc_chars)}, JP {len(jp_chars)}, KR {len(kr_chars)}")
-    subset_font(NOTO_CJK_TTC, OUT_DIR / "NotoSansSC-subset.ttf", sc_chars, CJK_INDEX["sc"])
-    subset_font(NOTO_CJK_TTC, OUT_DIR / "NotoSansTC-subset.ttf", tc_chars, CJK_INDEX["tc"])
-    subset_font(NOTO_CJK_TTC, OUT_DIR / "NotoSansJP-subset.ttf", jp_chars, CJK_INDEX["jp"])
-    subset_font(NOTO_CJK_TTC, OUT_DIR / "NotoSansKR-subset.ttf", kr_chars, CJK_INDEX["kr"])
+    for weight, src, suffix in [
+        ("Regular", NOTO_CJK_TTC, ""),
+        ("Bold", NOTO_CJK_BOLD_TTC, "-Bold"),
+    ]:
+        subset_font(src, OUT_DIR / f"NotoSansSC{suffix}-subset.ttf", sc_chars, CJK_INDEX["sc"])
+        subset_font(src, OUT_DIR / f"NotoSansTC{suffix}-subset.ttf", tc_chars, CJK_INDEX["tc"])
+        subset_font(src, OUT_DIR / f"NotoSansJP{suffix}-subset.ttf", jp_chars, CJK_INDEX["jp"])
+        subset_font(src, OUT_DIR / f"NotoSansKR{suffix}-subset.ttf", kr_chars, CJK_INDEX["kr"])
+        print(f"[fonts] CJK {weight} subsets written")
 
 
 def is_kana(ch: str) -> bool:
@@ -179,10 +185,15 @@ def is_hangul(ch: str) -> bool:
 def copy_plain_fonts() -> None:
     copies = {
         NOTO_TRUETYPE / "NotoSans-Regular.ttf": "NotoSans-LatinCyrillic.ttf",
+        NOTO_TRUETYPE / "NotoSans-Bold.ttf": "NotoSans-LatinCyrillic-Bold.ttf",
         NOTO_TRUETYPE / "NotoSansThai-Regular.ttf": "NotoSansThai-Regular.ttf",
+        NOTO_TRUETYPE / "NotoSansThai-Bold.ttf": "NotoSansThai-Bold.ttf",
         NOTO_TRUETYPE / "NotoSansLao-Regular.ttf": "NotoSansLao-Regular.ttf",
+        NOTO_TRUETYPE / "NotoSansLao-Bold.ttf": "NotoSansLao-Bold.ttf",
         NOTO_TRUETYPE / "NotoSansMyanmar-Regular.ttf": "NotoSansMyanmar-Regular.ttf",
+        NOTO_TRUETYPE / "NotoSansMyanmar-Bold.ttf": "NotoSansMyanmar-Bold.ttf",
         NOTO_TRUETYPE / "NotoSansKhmer-Regular.ttf": "NotoSansKhmer-Regular.ttf",
+        NOTO_TRUETYPE / "NotoSansKhmer-Bold.ttf": "NotoSansKhmer-Bold.ttf",
     }
     for src, name in copies.items():
         if not src.is_file():

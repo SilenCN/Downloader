@@ -1,24 +1,32 @@
-//! 底部状态栏检查：运行状态、任务统计与本地服务状态。
+//! 底部状态栏（M3 Bottom App Bar 风格）：运行状态、任务统计、本地服务与开机启动胶囊。
 
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, Color32, CornerRadius, Sense};
 
 use crate::i18n::Key;
-use crate::theme::Palette;
+use crate::theme::{self, text, Palette};
 
 use super::super::DownloaderApp;
+use super::widgets::tone_button;
 
 impl DownloaderApp {
     pub(crate) fn render_status_bar(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let (total, active, completed, _, _) = self.stats();
         let status_color = if self.status_is_error {
-            p.danger
+            p.error
         } else {
             p.success
         };
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("●").size(7.0).color(status_color));
-            ui.label(RichText::new(&self.status).size(11.0).color(p.text_dim));
-            ui.add_space(14.0);
+        ui.horizontal_centered(|ui| {
+            // 状态指示点 + 当前提示
+            let (dot_rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), Sense::hover());
+            ui.painter()
+                .circle_filled(dot_rect.center(), 4.0, status_color);
+            ui.label(theme::regular(
+                text::BODY_SMALL,
+                &self.status,
+                p.on_surface_variant,
+            ));
+            ui.add_space(12.0);
             let summary = self.tf(
                 Key::StatusTasks,
                 &[
@@ -27,43 +35,71 @@ impl DownloaderApp {
                     &completed.to_string(),
                 ],
             );
-            ui.label(RichText::new(summary).size(11.0).color(p.text_faint));
+            ui.label(theme::regular(
+                text::BODY_SMALL,
+                summary,
+                p.on_surface_variant,
+            ));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let server = format!("● {}", self.server_status);
-                ui.label(RichText::new(server).size(10.5).color(p.success));
-                ui.add_space(4.0);
-                ui.label(RichText::new("·").size(11.0).color(p.text_faint));
-                ui.add_space(4.0);
                 self.render_auto_start_chip(ui, p);
+                ui.add_space(4.0);
+                let server_text = self.server_status.clone();
+                let chip = chip(
+                    ui,
+                    p,
+                    &server_text,
+                    p.success_container,
+                    p.on_success_container,
+                );
+                let _ = chip;
             });
         });
     }
 
-    /// 状态栏中的开机启动开关：圆点表示是否开启，点击即可切换
+    /// 状态栏中的开机启动开关：色调胶囊，点击即可切换
     fn render_auto_start_chip(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let enabled = self.facade.auto_start_enabled();
-        let (text, color, tip) = if enabled {
+        let (text_str, bg, fg, tip) = if enabled {
             (
                 self.t(Key::AutoStartOn),
-                p.success,
+                p.success_container,
+                p.on_success_container,
                 self.t(Key::AutoStartOnTip),
             )
         } else {
             (
                 self.t(Key::AutoStartOff),
-                p.text_faint,
+                p.surface_container_highest,
+                p.on_surface_variant,
                 self.t(Key::AutoStartOffTip),
             )
         };
-        let resp = ui
-            .add(
-                egui::Label::new(RichText::new(text).size(10.5).color(color))
-                    .sense(egui::Sense::click()),
-            )
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tip);
-        if resp.clicked() {
+        if tone_button(ui, p, text_str, bg, fg, 28.0)
+            .on_hover_text(tip)
+            .clicked()
+        {
             self.toggle_auto_start();
         }
     }
+}
+
+/// 非交互胶囊标签（状态栏信息）
+fn chip(ui: &mut egui::Ui, p: &Palette, label: &str, bg: Color32, fg: Color32) -> egui::Response {
+    let _ = p;
+    let font = theme::bold_font(text::LABEL_SMALL);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font.clone(), fg);
+    let h = 28.0;
+    let w = galley.size().x + 24.0;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, CornerRadius::same((h * 0.5) as u8), bg);
+    painter.circle_filled(egui::pos2(rect.left() + 11.0, rect.center().y), 3.0, fg);
+    painter.galley(
+        egui::pos2(rect.left() + 18.0, rect.center().y - galley.size().y * 0.5),
+        galley,
+        fg,
+    );
+    response
 }

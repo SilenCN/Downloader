@@ -1,166 +1,309 @@
-//! 可复用的自绘小组件：胶囊按钮、主按钮、输入框、状态徽章、进度条。
+//! M3 Expressive 可复用组件：填充 / 色调 / 描边按钮、图标按钮、复选框、
+//! 文本输入框、状态胶囊、线性进度条。全部带状态层缓动与按压反馈。
 
 use downloader_core::domain::{TaskSnapshot, TaskState};
-use eframe::egui::{self, Align2, CornerRadius, FontId, RichText, Sense, Stroke};
+use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke};
 
-use crate::theme::Palette;
+use crate::theme::{self, shape, text, Palette};
 
 use super::super::DownloaderApp;
 
 impl DownloaderApp {
     pub(crate) fn render_status_badge(&self, ui: &mut egui::Ui, p: &Palette, task: &TaskSnapshot) {
-        let text = self.state_label(task.state);
-        let color = p.state_color(task.state);
-        let (w, h) = (76.0, 24.0);
+        let label = self.state_label(task.state);
+        let (bg, fg) = p.state_container(task.state);
+        let font = theme::bold_font(text::LABEL_SMALL);
+        let galley = ui
+            .painter()
+            .layout_no_wrap(label.to_string(), font.clone(), fg);
+        let h = 26.0;
+        let w = galley.size().x + 26.0;
         let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), Sense::hover());
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(12), color.gamma_multiply(0.16));
-        painter.text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            text,
-            FontId::new(11.0, egui::FontFamily::Proportional),
-            color,
+        painter.rect_filled(rect, CornerRadius::same((h * 0.5) as u8), bg);
+        painter.circle_filled(egui::pos2(rect.left() + 11.0, rect.center().y), 3.2, fg);
+        painter.galley(
+            egui::pos2(rect.left() + 18.0, rect.center().y - galley.size().y * 0.5),
+            galley,
+            fg,
         );
     }
 }
 
-/// 胶囊按钮：中性（灰底描边）或按语义着色的浅色按钮，带悬停/按下反馈。
-pub(super) fn pill_button(
+/// 按钮视觉类型
+#[derive(Clone, Copy)]
+enum BtnKind {
+    /// 填充主色按钮
+    Filled,
+    /// 色调容器按钮
+    Tonal,
+    /// 描边按钮
+    Outlined,
+}
+
+fn draw_button(
     ui: &mut egui::Ui,
     p: &Palette,
-    text: &str,
-    color: egui::Color32,
-    neutral: bool,
+    text_str: &str,
     height: f32,
+    bg: Color32,
+    fg: Color32,
+    kind: BtnKind,
 ) -> egui::Response {
-    let font = FontId::new(11.5, egui::FontFamily::Proportional);
+    let size = if height >= 40.0 {
+        text::LABEL
+    } else {
+        text::LABEL_MEDIUM
+    };
+    let font = theme::bold_font(size);
     let galley = ui
         .painter()
-        .layout_no_wrap(text.to_string(), font.clone(), color);
-    let pad_x = if height >= 32.0 { 14.0 } else { 10.0 };
-    let w = (galley.size().x + pad_x * 2.0).max(height);
+        .layout_no_wrap(text_str.to_string(), font.clone(), fg);
+    let pad_x = if height >= 40.0 { 22.0 } else { 16.0 };
+    let w = (galley.size().x + pad_x * 2.0).max(height * 1.6);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(w, height), Sense::click());
     let hovered = response.hovered();
     let pressed = response.is_pointer_button_down_on();
+    let hover_t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("hover"), hovered, 0.15);
+    let press_t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("press"), pressed, 0.07);
 
-    let (bg, stroke, fg) = if neutral {
-        if pressed {
-            (p.accent_soft, p.accent, p.accent_hover)
-        } else if hovered {
-            (p.accent_soft, p.accent, p.text)
-        } else {
-            (p.panel_alt, p.border, p.text)
+    // M3 Expressive 按压时略微收缩 + 状态层叠加
+    let scale = 1.0 - 0.035 * press_t;
+    let r = Rect::from_center_size(rect.center(), rect.size() * scale);
+    let radius = CornerRadius::same((height * 0.5) as u8);
+    let painter = ui.painter();
+
+    match kind {
+        BtnKind::Filled => {
+            let fill = theme::mix(theme::mix(bg, fg, 0.10 * hover_t), fg, 0.08 * press_t);
+            painter.rect_filled(r, radius, fill);
         }
-    } else if pressed {
-        (color.gamma_multiply(0.34), color, color)
-    } else if hovered {
-        (color.gamma_multiply(0.28), color.gamma_multiply(0.7), color)
-    } else {
-        (
-            color.gamma_multiply(0.14),
-            color.gamma_multiply(0.35),
-            color,
-        )
-    };
-
-    let radius = CornerRadius::same((height * 0.3) as u8);
-    let painter = ui.painter();
-    if height >= 34.0 {
-        painter.rect_filled(
-            rect.expand(2.0),
-            radius,
-            crate::theme::with_alpha(p.accent, 40),
-        );
+        BtnKind::Tonal => {
+            let fill = theme::mix(bg, fg, 0.09 * hover_t + 0.08 * press_t);
+            painter.rect_filled(r, radius, fill);
+        }
+        BtnKind::Outlined => {
+            if hover_t > 0.01 {
+                painter.rect_filled(
+                    r,
+                    radius,
+                    theme::with_alpha(p.primary, (14.0 * hover_t) as u8),
+                );
+            }
+            painter.rect_stroke(
+                r,
+                radius,
+                Stroke::new(1.2_f32, theme::mix(p.outline, p.primary, hover_t)),
+                egui::StrokeKind::Inside,
+            );
+        }
     }
-    painter.rect_filled(rect, radius, bg);
-    painter.rect_stroke(
-        rect,
-        radius,
-        Stroke::new(1.0_f32, stroke),
-        egui::StrokeKind::Inside,
-    );
-    painter.text(rect.center(), Align2::CENTER_CENTER, text, font, fg);
+    painter.text(r.center(), Align2::CENTER_CENTER, text_str, font, fg);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// 中性胶囊按钮
-pub(super) fn neutral_button(
+/// 主操作按钮（M3 Filled Button，主色填充 + 胶囊圆角）
+pub(super) fn filled_button(
     ui: &mut egui::Ui,
     p: &Palette,
-    text: &str,
+    text_str: &str,
     height: f32,
 ) -> egui::Response {
-    pill_button(ui, p, text, p.text, true, height)
+    draw_button(
+        ui,
+        p,
+        text_str,
+        height,
+        p.primary,
+        p.on_primary,
+        BtnKind::Filled,
+    )
 }
 
-/// 主操作按钮（品牌强调色填充、白色文字）
-pub(super) fn primary_button(
+/// 色调按钮（M3 Tonal Button，用于次要操作）
+pub(super) fn tonal_button(
     ui: &mut egui::Ui,
     p: &Palette,
-    text: &str,
+    text_str: &str,
     height: f32,
 ) -> egui::Response {
-    let font = FontId::new(12.5, egui::FontFamily::Proportional);
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_string(), font.clone(), egui::Color32::WHITE);
-    let w = (galley.size().x + 34.0).max(height * 2.6);
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(w, height), Sense::click());
-    let hovered = response.hovered();
-    let pressed = response.is_pointer_button_down_on();
-    let bg = if pressed {
-        p.accent_hover.gamma_multiply(0.85)
-    } else if hovered {
-        p.accent_hover
-    } else {
-        p.accent
-    };
-    let radius = CornerRadius::same((height * 0.3) as u8);
-    let painter = ui.painter();
-    if height >= 34.0 {
-        painter.rect_filled(
-            rect.expand(2.0),
-            radius,
-            crate::theme::with_alpha(p.accent, 40),
-        );
-    }
-    painter.rect_filled(rect, radius, bg);
-    painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        text,
-        font,
-        egui::Color32::WHITE,
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    draw_button(
+        ui,
+        p,
+        text_str,
+        height,
+        p.secondary_container,
+        p.on_secondary_container,
+        BtnKind::Tonal,
+    )
 }
 
-/// 小尺寸图标按钮（正方形）
+/// 语义色调按钮（容器背景 + 容器前景）
+pub(super) fn tone_button(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    text_str: &str,
+    bg: Color32,
+    fg: Color32,
+    height: f32,
+) -> egui::Response {
+    draw_button(ui, p, text_str, height, bg, fg, BtnKind::Tonal)
+}
+
+/// 描边按钮（M3 Outlined Button）
+pub(super) fn outlined_button(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    text_str: &str,
+    height: f32,
+) -> egui::Response {
+    draw_button(
+        ui,
+        p,
+        text_str,
+        height,
+        Color32::TRANSPARENT,
+        p.primary,
+        BtnKind::Outlined,
+    )
+}
+
+/// 圆形图标按钮（M3 Icon Button，带状态层与按压反馈）
 pub(super) fn icon_button(
     ui: &mut egui::Ui,
     p: &Palette,
     glyph: &str,
-    color: egui::Color32,
+    color: Color32,
 ) -> egui::Response {
-    let size = 26.0;
+    icon_button_sized(ui, p, glyph, color, 36.0)
+}
+
+pub(super) fn icon_button_sized(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    glyph: &str,
+    color: Color32,
+    size: f32,
+) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), Sense::click());
     let hovered = response.hovered();
+    let pressed = response.is_pointer_button_down_on();
+    let hover_t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("hover"), hovered, 0.15);
+    let press_t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("press"), pressed, 0.07);
+    let r = Rect::from_center_size(rect.center(), rect.size() * (1.0 - 0.04 * press_t));
     let painter = ui.painter();
-    if hovered {
-        painter.rect_filled(rect, CornerRadius::same(7), color.gamma_multiply(0.18));
+    if hover_t > 0.01 {
+        painter.rect_filled(
+            r,
+            CornerRadius::same((size * 0.5) as u8),
+            theme::with_alpha(color, (30.0 * hover_t + 12.0 * press_t) as u8),
+        );
     }
+    let glyph_color = if hovered { color } else { p.on_surface_variant };
     painter.text(
         rect.center(),
         Align2::CENTER_CENTER,
         glyph,
-        FontId::new(13.0, egui::FontFamily::Proportional),
-        if hovered { color } else { p.text_faint },
+        FontId::new(size * 0.46, egui::FontFamily::Proportional),
+        if color == p.on_surface_variant {
+            glyph_color
+        } else {
+            color
+        },
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// 带边框的输入框（外层自绘底框，内层无边框 TextEdit）
+/// M3 复选框（自绘圆角方框 + 勾选动画，可带文字标签）
+pub(super) fn checkbox(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    checked: &mut bool,
+    label: &str,
+) -> egui::Response {
+    let font = theme::font(text::BODY);
+    let label_galley = if label.is_empty() {
+        None
+    } else {
+        Some(
+            ui.painter()
+                .layout_no_wrap(label.to_string(), font.clone(), p.on_surface),
+        )
+    };
+    let box_size = 20.0;
+    let gap = if label_galley.is_some() { 8.0 } else { 0.0 };
+    let label_w = label_galley.as_ref().map(|g| g.size().x).unwrap_or(0.0);
+    let height = 28.0;
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(box_size + gap + label_w + 4.0, height),
+        Sense::click(),
+    );
+    if response.clicked() {
+        *checked = !*checked;
+    }
+    let hovered = response.hovered();
+    let hover_t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("hover"), hovered, 0.15);
+    let check_t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("check"), *checked, 0.12);
+    let painter = ui.painter();
+    let center = egui::pos2(rect.left() + 2.0 + box_size * 0.5, rect.center().y);
+
+    // 状态层
+    if hover_t > 0.01 {
+        painter.circle_filled(
+            center,
+            box_size * 0.95,
+            theme::with_alpha(p.primary, (26.0 * hover_t) as u8),
+        );
+    }
+    let box_rect = Rect::from_center_size(center, egui::vec2(box_size, box_size));
+    let radius = CornerRadius::same(shape::XS);
+    if *checked {
+        let fill = theme::mix(p.primary, p.on_primary, 0.08 * hover_t);
+        painter.rect_filled(box_rect, radius, fill);
+        painter.text(
+            box_rect.center(),
+            Align2::CENTER_CENTER,
+            "✓",
+            theme::bold_font(14.0),
+            theme::with_alpha(p.on_primary, (255.0 * check_t.clamp(0.35, 1.0)) as u8),
+        );
+    } else {
+        painter.rect_stroke(
+            box_rect,
+            radius,
+            Stroke::new(
+                2.0_f32,
+                theme::mix(p.on_surface_variant, p.primary, hover_t),
+            ),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if let Some(galley) = label_galley {
+        painter.galley(
+            egui::pos2(
+                rect.left() + 2.0 + box_size + gap,
+                rect.center().y - galley.size().y * 0.5,
+            ),
+            galley,
+            p.on_surface,
+        );
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// 带边框的输入框（M3 Filled Text Field：容器色填充 + 聚焦描边）
 pub(super) fn text_input(
     ui: &mut egui::Ui,
     p: &Palette,
@@ -190,40 +333,93 @@ fn text_input_with(
     outer_width: f32,
     cursor_at_end: bool,
 ) -> egui::Response {
+    let radius = CornerRadius::same(shape::MD);
     let frame = egui::Frame::new()
-        .fill(p.input_bg)
-        .stroke(Stroke::new(1.0_f32, p.border))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(egui::Margin::symmetric(10, 6));
-    let inner_w = (outer_width - 20.0).max(24.0);
-    frame
-        .show(ui, |ui| {
-            ui.set_width(inner_w);
-            ui.add(
-                egui::TextEdit::singleline(value)
-                    .hint_text(RichText::new(hint).size(12.0).color(p.text_faint))
-                    .desired_width(f32::INFINITY)
-                    .frame(false)
-                    .cursor_at_end(cursor_at_end)
-                    .font(FontId::new(12.5, egui::FontFamily::Proportional)),
-            )
-        })
-        .inner
+        .fill(p.surface_container_highest)
+        .stroke(Stroke::new(
+            1.0_f32,
+            theme::with_alpha(p.outline_variant, 120),
+        ))
+        .corner_radius(radius)
+        .inner_margin(egui::Margin::symmetric(14, 9));
+    let inner_w = (outer_width - 28.0).max(24.0);
+    let out = frame.show(ui, |ui| {
+        ui.set_width(inner_w);
+        ui.add(
+            egui::TextEdit::singleline(value)
+                .hint_text(theme::regular(
+                    text::BODY,
+                    hint,
+                    p.on_surface_variant.gamma_multiply(0.75),
+                ))
+                .desired_width(f32::INFINITY)
+                .frame(false)
+                .cursor_at_end(cursor_at_end)
+                .font(theme::font(text::BODY))
+                .text_color(p.on_surface),
+        )
+    });
+    let resp = out.inner;
+    if resp.has_focus() {
+        ui.painter().rect_stroke(
+            out.response.rect,
+            radius,
+            Stroke::new(2.0_f32, p.primary),
+            egui::StrokeKind::Inside,
+        );
+    }
+    resp
 }
 
-/// 自绘圆角进度条
-pub(super) fn draw_progress_bar(ui: &mut egui::Ui, progress: f32, p: &Palette, state: TaskState) {
-    let height = 8.0;
-    let (rect, _) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), height), Sense::hover());
+/// 自绘 M3 线性进度条（全圆角轨道 + 渐变指示条 + 末端停止点）
+pub(super) fn draw_progress_bar(
+    ui: &mut egui::Ui,
+    progress: f32,
+    p: &Palette,
+    state: TaskState,
+    width: f32,
+) {
+    let height = 10.0;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(4), p.progress_track);
+    let radius = CornerRadius::same((height * 0.5) as u8);
+    painter.rect_filled(rect, radius, p.progress_track());
 
     let progress = progress.clamp(0.0, 1.0);
-    let fill_width = rect.width() * progress;
-    if fill_width > 0.0 {
-        let fill_rect = egui::Rect::from_min_size(rect.min, egui::vec2(fill_width, rect.height()));
+    if progress > 0.0 {
+        let w = (rect.width() * progress).max(height);
+        let fill_rect = Rect::from_min_size(rect.min, egui::vec2(w, rect.height()));
         let color = p.state_color(state);
-        painter.rect_filled(fill_rect, CornerRadius::same(4), color);
+        // 下载中：主色到第三色的小幅渐变，更有 M3 Expressive 的活力
+        if state == TaskState::Downloading {
+            let end = theme::mix(color, p.tertiary, 0.55);
+            let mut mesh = egui::Mesh::default();
+            let r = height * 0.5;
+            // 用两段渐变矩形近似圆角渐变条
+            let left = fill_rect.left();
+            let right = fill_rect.right();
+            let c_left = color;
+            let c_right = end;
+            mesh.colored_vertex(egui::pos2(left, fill_rect.top()), c_left);
+            mesh.colored_vertex(egui::pos2(right, fill_rect.top()), c_right);
+            mesh.colored_vertex(egui::pos2(left, fill_rect.bottom()), c_left);
+            mesh.colored_vertex(egui::pos2(right, fill_rect.bottom()), c_right);
+            mesh.add_triangle(0, 1, 2);
+            mesh.add_triangle(1, 3, 2);
+            painter.add(egui::Shape::mesh(mesh));
+            // 两端圆角补丁（避免渐变条出现直角）
+            if fill_rect.width() >= height {
+                painter.circle_filled(egui::pos2(left + r, fill_rect.center().y), r, c_left);
+                painter.circle_filled(egui::pos2(right - r, fill_rect.center().y), r, c_right);
+            }
+        } else {
+            painter.rect_filled(fill_rect, radius, color);
+        }
     }
+    // M3 线性进度条末端停止点
+    painter.circle_filled(
+        egui::pos2(rect.right() - 4.0, rect.center().y),
+        2.0,
+        p.on_surface_variant,
+    );
 }

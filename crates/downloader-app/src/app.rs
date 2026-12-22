@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use downloader_core::domain::{TaskSnapshot, TaskState};
 use downloader_core::AppFacade;
-use eframe::egui::{self, Stroke};
+use eframe::egui;
 
 use crate::bridge::UiEvent;
 use crate::fonts;
@@ -224,29 +224,27 @@ impl eframe::App for DownloaderApp {
         } else {
             Palette::light()
         };
-        theme::configure_style(ctx, &palette, self.dark_mode);
+        theme::configure_style(ctx, &palette);
 
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
 
-        // 左侧导航栏
+        // 左侧导航栏（M3 Navigation Drawer / Rail）
         egui::SidePanel::left("sidebar")
-            .exact_width(if self.sidebar_collapsed { 60.0 } else { 204.0 })
+            .exact_width(if self.sidebar_collapsed { 76.0 } else { 232.0 })
             .frame(
                 egui::Frame::new()
-                    .fill(palette.sidebar)
-                    .stroke(Stroke::new(1.0_f32, palette.border))
-                    .inner_margin(egui::Margin::symmetric(12, 12)),
+                    .fill(palette.surface_container_low)
+                    .inner_margin(egui::Margin::symmetric(12, 14)),
             )
             .show(ctx, |ui| self.render_sidebar(ui, &palette));
 
-        // 底部状态栏
+        // 底部状态栏（M3 Bottom App Bar 风格）
         egui::TopBottomPanel::bottom("bottom")
-            .exact_height(30.0)
+            .exact_height(40.0)
             .frame(
                 egui::Frame::new()
-                    .fill(palette.sidebar)
-                    .stroke(Stroke::new(1.0_f32, palette.border))
-                    .inner_margin(egui::Margin::symmetric(16, 5)),
+                    .fill(palette.surface_container_low)
+                    .inner_margin(egui::Margin::symmetric(18, 8)),
             )
             .show(ctx, |ui| self.render_status_bar(ui, &palette));
 
@@ -254,8 +252,8 @@ impl eframe::App for DownloaderApp {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(palette.bg)
-                    .inner_margin(egui::Margin::symmetric(20, 16)),
+                    .fill(palette.surface)
+                    .inner_margin(egui::Margin::symmetric(24, 18)),
             )
             .show(ctx, |ui| self.render_main(ui, &palette));
 

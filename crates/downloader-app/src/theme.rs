@@ -1,94 +1,273 @@
-//! 主题：集中定义配色与样式，营造现代化的原生界面观感。
+//! Material 3 Expressive 设计系统：颜色角色、形状、字体层级与全局样式。
 //!
-//! 参考 IDM 的信息密度，但用更现代的视觉语言：柔和的深色/浅色、
-//! 品牌蓝紫强调色、清晰的状态色、卡片式任务条目。
+//! 配色遵循 Material You 的语义化色彩角色（primary / secondary / tertiary /
+//! surface container / outline 等），浅色与深色各有一套完整色调；
+//! 界面组件只引用角色名，不直接写死十六进制颜色。
 
-use eframe::egui::{self, Color32, CornerRadius, Stroke};
+use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, RichText, Stroke};
 
-/// 主题色板（深色 + 浅色）
+/// M3 Expressive 形状圆角刻度（dp）
+#[allow(dead_code)]
+pub mod shape {
+    /// Extra small
+    pub const XS: u8 = 6;
+    /// Small
+    pub const SM: u8 = 10;
+    /// Medium
+    pub const MD: u8 = 14;
+    /// Large
+    pub const LG: u8 = 20;
+    /// Extra large（卡片 / 弹窗）
+    pub const XL: u8 = 28;
+    /// Full（按钮 / 胶囊 / 徽章）
+    pub const FULL: u8 = 255;
+}
+
+/// M3 字体层级刻度（结合桌面密度微调）
+pub mod text {
+    /// Display：统计大数字
+    pub const DISPLAY: f32 = 38.0;
+    /// Headline：页面标题
+    pub const HEADLINE: f32 = 30.0;
+    /// Title Large：弹窗标题
+    pub const TITLE_LARGE: f32 = 22.0;
+    /// Title Medium：卡片 / 条目标题
+    pub const TITLE: f32 = 16.0;
+    /// Body Medium
+    pub const BODY: f32 = 13.5;
+    /// Body Small
+    pub const BODY_SMALL: f32 = 11.5;
+    /// Label Large：按钮
+    pub const LABEL: f32 = 13.0;
+    /// Label Medium
+    pub const LABEL_MEDIUM: f32 = 11.5;
+    /// Label Small
+    pub const LABEL_SMALL: f32 = 10.5;
+}
+
+/// Material 3 语义色板（浅色 + 深色）
+#[allow(dead_code)]
 #[derive(Clone)]
 pub struct Palette {
-    pub bg: Color32,         // 主背景
-    pub sidebar: Color32,    // 侧边栏背景
-    pub panel: Color32,      // 面板/卡片背景
-    pub panel_alt: Color32,  // 次面板背景
-    pub input_bg: Color32,   // 输入框背景
-    pub border: Color32,     // 边框
-    pub text: Color32,       // 主文字
-    pub text_dim: Color32,   // 次文字
-    pub text_faint: Color32, // 更弱的文字
-    pub accent: Color32,     // 品牌强调色
-    pub accent_hover: Color32,
-    pub accent_soft: Color32, // 强调色淡化背景
+    pub dark: bool,
+
+    pub primary: Color32,
+    pub on_primary: Color32,
+    pub primary_container: Color32,
+    pub on_primary_container: Color32,
+
+    pub secondary: Color32,
+    pub on_secondary: Color32,
+    pub secondary_container: Color32,
+    pub on_secondary_container: Color32,
+
+    pub tertiary: Color32,
+    pub on_tertiary: Color32,
+    pub tertiary_container: Color32,
+    pub on_tertiary_container: Color32,
+
+    pub error: Color32,
+    pub on_error: Color32,
+    pub error_container: Color32,
+    pub on_error_container: Color32,
+
     pub success: Color32,
+    pub on_success: Color32,
+    pub success_container: Color32,
+    pub on_success_container: Color32,
+
     pub warning: Color32,
-    pub danger: Color32,
+    pub on_warning: Color32,
+    pub warning_container: Color32,
+    pub on_warning_container: Color32,
+
     pub info: Color32,
-    pub progress_track: Color32,
-    #[allow(dead_code)]
-    pub chart_grid: Color32,
+    pub on_info: Color32,
+    pub info_container: Color32,
+    pub on_info_container: Color32,
+
+    pub surface: Color32,
+    pub on_surface: Color32,
+    pub surface_variant: Color32,
+    pub on_surface_variant: Color32,
+    pub outline: Color32,
+    pub outline_variant: Color32,
+
+    pub surface_container_lowest: Color32,
+    pub surface_container_low: Color32,
+    pub surface_container: Color32,
+    pub surface_container_high: Color32,
+    pub surface_container_highest: Color32,
+
+    pub inverse_surface: Color32,
+    pub inverse_on_surface: Color32,
+    pub inverse_primary: Color32,
+
+    pub scrim: Color32,
 }
 
 impl Palette {
-    pub fn dark() -> Self {
-        Self {
-            bg: rgb(13, 15, 23),
-            sidebar: rgb(17, 20, 30),
-            panel: rgb(23, 27, 39),
-            panel_alt: rgb(31, 36, 52),
-            input_bg: rgb(16, 19, 29),
-            border: rgb(46, 53, 74),
-            text: rgb(236, 240, 250),
-            text_dim: rgb(164, 173, 194),
-            text_faint: rgb(126, 136, 160),
-            accent: rgb(108, 124, 255),
-            accent_hover: rgb(139, 152, 255),
-            accent_soft: rgb(38, 44, 88),
-            success: rgb(52, 211, 153),
-            warning: rgb(245, 183, 66),
-            danger: rgb(248, 113, 113),
-            info: rgb(96, 165, 250),
-            progress_track: rgb(42, 48, 68),
-            chart_grid: rgb(40, 44, 60),
-        }
-    }
-
     pub fn light() -> Self {
         Self {
-            bg: rgb(244, 246, 252),
-            sidebar: rgb(255, 255, 255),
-            panel: rgb(255, 255, 255),
-            panel_alt: rgb(242, 245, 251),
-            input_bg: rgb(255, 255, 255),
-            border: rgb(221, 227, 240),
-            text: rgb(24, 29, 48),
-            text_dim: rgb(86, 96, 122),
-            text_faint: rgb(130, 140, 164),
-            accent: rgb(90, 86, 224),
-            accent_hover: rgb(76, 72, 200),
-            accent_soft: rgb(234, 234, 252),
-            success: rgb(28, 160, 90),
-            warning: rgb(190, 138, 0),
-            danger: rgb(214, 58, 60),
-            info: rgb(40, 130, 200),
-            progress_track: rgb(228, 233, 244),
-            chart_grid: rgb(232, 236, 245),
+            dark: false,
+            primary: rgb(92, 74, 224),
+            on_primary: rgb(255, 255, 255),
+            primary_container: rgb(231, 222, 255),
+            on_primary_container: rgb(30, 10, 102),
+
+            secondary: rgb(98, 91, 113),
+            on_secondary: rgb(255, 255, 255),
+            secondary_container: rgb(232, 222, 248),
+            on_secondary_container: rgb(29, 25, 43),
+
+            tertiary: rgb(181, 71, 107),
+            on_tertiary: rgb(255, 255, 255),
+            tertiary_container: rgb(255, 217, 226),
+            on_tertiary_container: rgb(62, 0, 23),
+
+            error: rgb(186, 26, 26),
+            on_error: rgb(255, 255, 255),
+            error_container: rgb(255, 218, 214),
+            on_error_container: rgb(65, 0, 2),
+
+            success: rgb(27, 110, 60),
+            on_success: rgb(255, 255, 255),
+            success_container: rgb(166, 244, 184),
+            on_success_container: rgb(0, 33, 10),
+
+            warning: rgb(122, 89, 0),
+            on_warning: rgb(255, 255, 255),
+            warning_container: rgb(255, 222, 168),
+            on_warning_container: rgb(38, 25, 0),
+
+            info: rgb(0, 99, 155),
+            on_info: rgb(255, 255, 255),
+            info_container: rgb(207, 229, 255),
+            on_info_container: rgb(0, 29, 51),
+
+            surface: rgb(253, 248, 255),
+            on_surface: rgb(28, 27, 32),
+            surface_variant: rgb(231, 224, 236),
+            on_surface_variant: rgb(73, 69, 79),
+            outline: rgb(121, 116, 126),
+            outline_variant: rgb(202, 196, 208),
+
+            surface_container_lowest: rgb(255, 255, 255),
+            surface_container_low: rgb(247, 242, 250),
+            surface_container: rgb(241, 236, 247),
+            surface_container_high: rgb(235, 229, 240),
+            surface_container_highest: rgb(229, 223, 234),
+
+            inverse_surface: rgb(50, 47, 53),
+            inverse_on_surface: rgb(245, 239, 247),
+            inverse_primary: rgb(205, 192, 255),
+
+            scrim: Color32::BLACK,
         }
     }
 
-    /// 状态对应颜色
+    pub fn dark() -> Self {
+        Self {
+            dark: true,
+            primary: rgb(207, 192, 255),
+            on_primary: rgb(56, 30, 114),
+            primary_container: rgb(79, 55, 139),
+            on_primary_container: rgb(234, 221, 255),
+
+            secondary: rgb(204, 194, 220),
+            on_secondary: rgb(51, 45, 65),
+            secondary_container: rgb(74, 68, 88),
+            on_secondary_container: rgb(232, 222, 248),
+
+            tertiary: rgb(255, 177, 203),
+            on_tertiary: rgb(94, 17, 51),
+            tertiary_container: rgb(123, 41, 73),
+            on_tertiary_container: rgb(255, 217, 226),
+
+            error: rgb(255, 180, 171),
+            on_error: rgb(105, 0, 5),
+            error_container: rgb(147, 0, 10),
+            on_error_container: rgb(255, 218, 214),
+
+            success: rgb(131, 219, 160),
+            on_success: rgb(0, 57, 27),
+            success_container: rgb(27, 83, 53),
+            on_success_container: rgb(166, 244, 184),
+
+            warning: rgb(245, 191, 72),
+            on_warning: rgb(63, 46, 0),
+            warning_container: rgb(91, 67, 0),
+            on_warning_container: rgb(255, 222, 168),
+
+            info: rgb(158, 203, 255),
+            on_info: rgb(0, 50, 88),
+            info_container: rgb(0, 73, 122),
+            on_info_container: rgb(207, 229, 255),
+
+            surface: rgb(20, 18, 24),
+            on_surface: rgb(230, 224, 233),
+            surface_variant: rgb(73, 69, 79),
+            on_surface_variant: rgb(202, 196, 208),
+            outline: rgb(147, 143, 153),
+            outline_variant: rgb(73, 69, 79),
+
+            surface_container_lowest: rgb(15, 13, 19),
+            surface_container_low: rgb(28, 26, 33),
+            surface_container: rgb(33, 31, 38),
+            surface_container_high: rgb(43, 41, 48),
+            surface_container_highest: rgb(54, 52, 59),
+
+            inverse_surface: rgb(230, 224, 233),
+            inverse_on_surface: rgb(50, 47, 53),
+            inverse_primary: rgb(92, 74, 224),
+
+            scrim: Color32::BLACK,
+        }
+    }
+
+    /// 状态对应主色（进度条、图标着色、状态点）
     pub fn state_color(&self, state: downloader_core::domain::TaskState) -> Color32 {
         use downloader_core::domain::TaskState::*;
         match state {
-            Downloading => self.accent,
+            Downloading => self.primary,
             Queued => self.info,
             Scheduled => self.warning,
             Paused => self.warning,
             Completed => self.success,
-            Failed => self.danger,
-            Cancelled => self.text_faint,
+            Failed => self.error,
+            Cancelled => self.on_surface_variant,
         }
     }
+
+    /// 状态对应的色调容器配色 `(容器背景, 容器前景)`
+    pub fn state_container(&self, state: downloader_core::domain::TaskState) -> (Color32, Color32) {
+        use downloader_core::domain::TaskState::*;
+        match state {
+            Downloading => (self.primary_container, self.on_primary_container),
+            Queued => (self.info_container, self.on_info_container),
+            Scheduled | Paused => (self.warning_container, self.on_warning_container),
+            Completed => (self.success_container, self.on_success_container),
+            Failed => (self.error_container, self.on_error_container),
+            Cancelled => (self.surface_container_highest, self.on_surface_variant),
+        }
+    }
+
+    /// 进度条轨道颜色
+    pub fn progress_track(&self) -> Color32 {
+        self.secondary_container
+    }
+}
+
+/// 线性混色（t ∈ [0, 1]）
+pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let lerp = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgba_unmultiplied(
+        lerp(a.r(), b.r()),
+        lerp(a.g(), b.g()),
+        lerp(a.b(), b.b()),
+        lerp(a.a(), b.a()),
+    )
 }
 
 #[inline]
@@ -101,96 +280,120 @@ pub fn with_alpha(c: Color32, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a)
 }
 
-/// 全局样式配置
-pub fn configure_style(ctx: &egui::Context, palette: &Palette, dark: bool) {
+/// 常规字重字体
+pub fn font(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Proportional)
+}
+
+/// 粗体字体（使用内置 Bold 字体族）
+pub fn bold_font(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(crate::fonts::BOLD_FAMILY.into()))
+}
+
+/// 粗体富文本
+pub fn bold(size: f32, text: impl Into<String>, color: Color32) -> RichText {
+    RichText::new(text).font(bold_font(size)).color(color)
+}
+
+/// 常规富文本
+pub fn regular(size: f32, text: impl Into<String>, color: Color32) -> RichText {
+    RichText::new(text).font(font(size)).color(color)
+}
+
+/// 全局样式配置（对齐 M3 基础控件：复选框、下拉框、输入框、滚动条）
+pub fn configure_style(ctx: &egui::Context, palette: &Palette) {
+    let dark = palette.dark;
     let mut visuals = if dark {
         egui::Visuals::dark()
     } else {
         egui::Visuals::light()
     };
 
-    // 控件基础态：柔和底色 + 明确描边，保证输入框、按钮边界清晰
-    visuals.widgets.inactive.bg_fill = palette.panel_alt;
-    visuals.widgets.inactive.weak_bg_fill = palette.panel_alt;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, palette.border);
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, palette.text);
-    visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
+    let hover_overlay = |base: Color32| mix(base, palette.on_surface, 0.08);
 
-    // 悬停态：淡强调底色 + 强调描边，避免整块高饱和闪烁
-    visuals.widgets.hovered.bg_fill = palette.accent_soft;
-    visuals.widgets.hovered.weak_bg_fill = palette.accent_soft;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, palette.accent);
-    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, palette.text);
-    visuals.widgets.hovered.corner_radius = CornerRadius::same(8);
+    visuals.widgets.inactive.bg_fill = palette.surface_container_highest;
+    visuals.widgets.inactive.weak_bg_fill = palette.surface_container_highest;
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, palette.outline_variant);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, palette.on_surface);
+    visuals.widgets.inactive.corner_radius = CornerRadius::same(shape::SM);
 
-    // 按下态
-    visuals.widgets.active.bg_fill = palette.accent;
-    visuals.widgets.active.weak_bg_fill = palette.accent;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, palette.accent);
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
-    visuals.widgets.active.corner_radius = CornerRadius::same(8);
+    visuals.widgets.hovered.bg_fill = hover_overlay(palette.surface_container_highest);
+    visuals.widgets.hovered.weak_bg_fill = hover_overlay(palette.surface_container_highest);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, palette.outline);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, palette.on_surface);
+    visuals.widgets.hovered.corner_radius = CornerRadius::same(shape::SM);
 
-    visuals.widgets.open.bg_fill = palette.panel_alt;
-    visuals.widgets.open.weak_bg_fill = palette.panel_alt;
-    visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, palette.border);
-    visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, palette.text);
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, palette.text_dim);
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, palette.border);
+    visuals.widgets.active.bg_fill = palette.primary_container;
+    visuals.widgets.active.weak_bg_fill = palette.primary_container;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, palette.primary);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, palette.on_primary_container);
+    visuals.widgets.active.corner_radius = CornerRadius::same(shape::SM);
 
-    visuals.selection.bg_fill = palette.accent;
-    visuals.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
+    visuals.widgets.open.bg_fill = palette.surface_container_high;
+    visuals.widgets.open.weak_bg_fill = palette.surface_container_high;
+    visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, palette.outline_variant);
+    visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, palette.on_surface);
+    visuals.widgets.open.corner_radius = CornerRadius::same(shape::SM);
 
-    visuals.extreme_bg_color = palette.panel_alt;
-    visuals.faint_bg_color = palette.panel;
-    visuals.window_fill = palette.panel;
-    visuals.window_stroke = Stroke::new(1.0_f32, palette.border);
-    visuals.panel_fill = palette.bg;
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, palette.on_surface_variant);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, palette.outline_variant);
+    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(shape::SM);
+
+    visuals.selection.bg_fill = palette.primary;
+    visuals.selection.stroke = Stroke::new(1.0_f32, palette.on_primary);
+
+    visuals.extreme_bg_color = palette.surface_container_highest;
+    visuals.faint_bg_color = palette.surface_container_low;
+    visuals.window_fill = palette.surface_container_high;
+    visuals.window_stroke = Stroke::new(1.0_f32, palette.outline_variant);
+    visuals.window_corner_radius = CornerRadius::same(shape::XL);
+    visuals.menu_corner_radius = CornerRadius::same(shape::MD);
+    visuals.panel_fill = palette.surface;
 
     ctx.set_visuals(visuals);
 
-    // 全局字体尺寸与控件内边距微调
     let mut style = (*ctx.style()).clone();
+    style.animation_time = 0.18;
+    style.text_styles.insert(
+        egui::TextStyle::Body,
+        FontId::new(text::BODY, FontFamily::Proportional),
+    );
     style
         .text_styles
-        .get_mut(&egui::TextStyle::Body)
-        .unwrap()
-        .size = 13.0;
+        .insert(egui::TextStyle::Button, bold_font(text::LABEL));
     style
         .text_styles
-        .get_mut(&egui::TextStyle::Button)
-        .unwrap()
-        .size = 12.5;
+        .insert(egui::TextStyle::Small, font(text::LABEL_SMALL));
     style
         .text_styles
-        .get_mut(&egui::TextStyle::Small)
-        .unwrap()
-        .size = 11.0;
+        .insert(egui::TextStyle::Heading, bold_font(text::TITLE_LARGE));
     style
         .text_styles
-        .get_mut(&egui::TextStyle::Heading)
-        .unwrap()
-        .size = 18.0;
-    style.spacing.button_padding = egui::vec2(10.0, 5.0);
-    style.spacing.interact_size.y = 30.0;
+        .insert(egui::TextStyle::Monospace, FontId::monospace(12.5));
+    style.spacing.button_padding = egui::vec2(16.0, 8.0);
+    style.spacing.interact_size.y = 36.0;
+    style.spacing.item_spacing = egui::vec2(8.0, 8.0);
+    style.spacing.scroll.bar_width = 6.0;
+    style.spacing.scroll.floating = true;
     ctx.set_style(style);
 }
 
-/// 弹窗外框（更明显的阴影与内边距）
+/// 弹窗外框：M3 Expressive 大圆角 + 柔和阴影
 pub fn dialog_frame(p: &Palette) -> egui::Frame {
     egui::Frame::new()
-        .fill(p.panel)
-        .corner_radius(CornerRadius::same(14))
-        .stroke(Stroke::new(1.0_f32, p.border))
-        .inner_margin(egui::Margin::symmetric(20, 16))
+        .fill(p.surface_container_high)
+        .corner_radius(CornerRadius::same(shape::XL))
+        .stroke(Stroke::NONE)
+        .inner_margin(egui::Margin::symmetric(24, 22))
         .shadow(egui::epaint::Shadow {
-            offset: [0, 10],
-            blur: 28,
+            offset: [0, 16],
+            blur: 48,
             spread: 0,
-            color: Color32::from_black_alpha(70),
+            color: Color32::from_black_alpha(if p.dark { 120 } else { 64 }),
         })
 }
 
-/// 根据文件扩展名返回图标符号（使用中文字体内置的几何符号，避免 emoji 方块）
+/// 根据文件扩展名返回图标符号（使用字体内置的几何符号，避免 emoji 方块）
 pub fn file_icon(name: &str) -> &'static str {
     let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
     match ext.as_str() {
@@ -209,17 +412,27 @@ pub fn file_icon(name: &str) -> &'static str {
     }
 }
 
-/// 图标对应的强调色（按文件类型着色）
-pub fn file_icon_color(name: &str, p: &Palette) -> eframe::egui::Color32 {
+/// 文件类型对应的色调（返回 `(容器背景, 前景)`）
+pub fn file_icon_tone(name: &str, p: &Palette) -> (Color32, Color32) {
     let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
     match ext.as_str() {
-        "iso" | "img" | "dmg" => p.warning,
-        "zip" | "rar" | "7z" | "tar" | "gz" | "xz" | "bz2" => p.info,
-        "mp4" | "mkv" | "avi" | "mov" | "wmv" | "flv" | "webm" => p.danger,
-        "mp3" | "wav" | "flac" | "aac" | "ogg" | "m4a" => p.success,
-        "exe" | "msi" | "appimage" | "deb" | "rpm" => p.accent,
-        "rs" | "py" | "js" | "ts" | "c" | "cpp" | "java" | "go" | "sh" => p.accent,
-        _ => p.text_dim,
+        "iso" | "img" | "dmg" => (p.warning_container, p.on_warning_container),
+        "zip" | "rar" | "7z" | "tar" | "gz" | "xz" | "bz2" => {
+            (p.info_container, p.on_info_container)
+        }
+        "mp4" | "mkv" | "avi" | "mov" | "wmv" | "flv" | "webm" => {
+            (p.error_container, p.on_error_container)
+        }
+        "mp3" | "wav" | "flac" | "aac" | "ogg" | "m4a" => {
+            (p.success_container, p.on_success_container)
+        }
+        "exe" | "msi" | "appimage" | "deb" | "rpm" => (p.primary_container, p.on_primary_container),
+        "rs" | "py" | "js" | "ts" | "c" | "cpp" | "java" | "go" | "sh" => {
+            (p.primary_container, p.on_primary_container)
+        }
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "doc" | "docx" | "txt" | "md"
+        | "rtf" | "xls" | "xlsx" | "csv" => (p.tertiary_container, p.on_tertiary_container),
+        _ => (p.secondary_container, p.on_secondary_container),
     }
 }
 
