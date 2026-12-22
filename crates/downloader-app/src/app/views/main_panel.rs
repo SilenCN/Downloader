@@ -8,7 +8,7 @@ use crate::theme::{self, shape, text, Palette};
 
 use super::super::models::Category;
 use super::super::DownloaderApp;
-use super::widgets::{checkbox, filled_button};
+use super::widgets::{checkbox, checkbox_touch, filled_button};
 
 impl DownloaderApp {
     pub(crate) fn render_main(&mut self, ui: &mut egui::Ui, p: &Palette) {
@@ -62,10 +62,17 @@ impl DownloaderApp {
         p: &Palette,
         filtered: &[TaskSnapshot],
     ) {
+        let compact = self.compact;
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
             let all_selected = self.selected.len() == filtered.len() && !filtered.is_empty();
             let mut check = all_selected;
-            if checkbox(ui, p, &mut check, "").clicked() {
+            let clicked = if compact {
+                checkbox_touch(ui, p, &mut check, "").clicked()
+            } else {
+                checkbox(ui, p, &mut check, "").clicked()
+            };
+            if clicked {
                 if all_selected {
                     self.selected.clear();
                 } else {
@@ -74,7 +81,11 @@ impl DownloaderApp {
             }
             let label = self.tf(Key::SelectAll, &[&filtered.len().to_string()]);
             ui.label(theme::regular(
-                text::LABEL_MEDIUM,
+                if compact {
+                    text::BODY
+                } else {
+                    text::LABEL_MEDIUM
+                },
                 label,
                 p.on_surface_variant,
             ));
@@ -371,39 +382,58 @@ impl DownloaderApp {
     // ============ 空态 ============
 
     pub(super) fn render_empty_state(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let compact = self.compact;
         let available = ui.available_height();
         let is_trash = self.category == Category::Trash;
         let has_search = !self.search.is_empty();
+        let (icon, title, hint, show_cta): (&str, String, String, bool) = if is_trash {
+            (
+                "×",
+                self.t(Key::EmptyTrashTitle).to_string(),
+                self.t(Key::EmptyTrashHint).to_string(),
+                false,
+            )
+        } else if has_search {
+            (
+                "○",
+                self.t(Key::EmptySearchTitle).to_string(),
+                self.t(Key::EmptySearchHint).to_string(),
+                false,
+            )
+        } else if self.category == Category::All {
+            (
+                "↓",
+                self.t(Key::EmptyTitle).to_string(),
+                self.t(Key::EmptyHint).to_string(),
+                true,
+            )
+        } else {
+            (
+                self.category.icon(),
+                self.category_label(self.category).to_string(),
+                self.category_subtitle(),
+                false,
+            )
+        };
         ui.vertical_centered(|ui| {
-            ui.add_space((available * 0.14).max(20.0));
-            let (icon, title, hint) = if is_trash {
-                (
-                    "×",
-                    self.t(Key::EmptyTrashTitle),
-                    self.t(Key::EmptyTrashHint),
-                )
-            } else if has_search {
-                (
-                    "○",
-                    self.t(Key::EmptySearchTitle),
-                    self.t(Key::EmptySearchHint),
-                )
+            ui.add_space(if compact {
+                (available * 0.16).max(20.0)
             } else {
-                ("↓", self.t(Key::EmptyTitle), self.t(Key::EmptyHint))
-            };
+                (available * 0.14).max(20.0)
+            });
             // Expressive 图形：大色调方块 + 两个漂浮圆点
-            let size = 104.0;
+            let size = if compact { 84.0 } else { 104.0 };
             let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), Sense::hover());
             let painter = ui.painter();
-            let radius = CornerRadius::same(34);
+            let radius = CornerRadius::same(if compact { 28 } else { 34 });
             painter.circle_filled(
                 egui::pos2(rect.right() - 6.0, rect.top() + 10.0),
-                20.0,
+                if compact { 16.0 } else { 20.0 },
                 p.tertiary_container,
             );
             painter.circle_filled(
                 egui::pos2(rect.left() + 2.0, rect.bottom() - 12.0),
-                12.0,
+                if compact { 10.0 } else { 12.0 },
                 p.secondary_container,
             );
             painter.rect_filled(rect, radius, p.primary_container);
@@ -411,16 +441,45 @@ impl DownloaderApp {
                 rect.center(),
                 Align2::CENTER_CENTER,
                 icon,
-                theme::bold_font(40.0),
+                theme::bold_font(if compact { 32.0 } else { 40.0 }),
                 p.on_primary_container,
             );
-            ui.add_space(18.0);
-            ui.label(theme::bold(text::TITLE_LARGE, title, p.on_surface));
+            ui.add_space(if compact { 14.0 } else { 18.0 });
+            ui.label(theme::bold(
+                if compact { 20.0 } else { text::TITLE_LARGE },
+                title,
+                p.on_surface,
+            ));
             ui.add_space(4.0);
-            ui.label(theme::regular(text::BODY, hint, p.on_surface_variant));
-            if !is_trash && !has_search {
-                ui.add_space(20.0);
-                if filled_button(ui, p, self.t(Key::NewFirstTask), 44.0).clicked() {
+            if compact {
+                let w = (ui.available_width() - 48.0).max(180.0);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(w, 0.0),
+                    egui::Layout::top_down(egui::Align::Center),
+                    |ui| {
+                        ui.add(
+                            egui::Label::new(theme::regular(
+                                text::BODY,
+                                hint,
+                                p.on_surface_variant,
+                            ))
+                            .wrap(),
+                        );
+                    },
+                );
+            } else {
+                ui.label(theme::regular(text::BODY, hint, p.on_surface_variant));
+            }
+            if show_cta {
+                ui.add_space(if compact { 16.0 } else { 20.0 });
+                if filled_button(
+                    ui,
+                    p,
+                    self.t(Key::NewFirstTask),
+                    if compact { 48.0 } else { 44.0 },
+                )
+                .clicked()
+                {
                     self.open_new_task_dialog();
                 }
             }

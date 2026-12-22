@@ -9,7 +9,9 @@ use crate::i18n::Key;
 use crate::theme::{self, shape, text, Palette};
 
 use super::super::DownloaderApp;
-use super::widgets::{checkbox, draw_progress_bar, icon_button, tone_button};
+use super::widgets::{
+    checkbox, checkbox_touch, draw_progress_bar, icon_button, tone_button, trash_button,
+};
 
 impl DownloaderApp {
     pub(crate) fn render_task_card(&mut self, ui: &mut egui::Ui, p: &Palette, task: &TaskSnapshot) {
@@ -38,7 +40,7 @@ impl DownloaderApp {
                 },
             ))
             .inner_margin(if compact {
-                egui::Margin::symmetric(14, 12)
+                egui::Margin::symmetric(14, 14)
             } else {
                 egui::Margin::symmetric(20, 16)
             })
@@ -51,7 +53,7 @@ impl DownloaderApp {
 
         let inner = frame.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            ui.spacing_mut().interact_size.y = if compact { 24.0 } else { 16.0 };
+            ui.spacing_mut().interact_size.y = if compact { 44.0 } else { 16.0 };
             if compact {
                 self.card_header_compact(ui, p, task);
                 ui.add_space(8.0);
@@ -145,16 +147,16 @@ impl DownloaderApp {
     /// 紧凑卡片头：选择框 + 文件图标 + 文件名/来源 + 回收站按钮
     fn card_header_compact(&mut self, ui: &mut egui::Ui, p: &Palette, task: &TaskSnapshot) {
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
             if !task.in_trash {
                 let mut check = self.selected.contains(&task.id);
-                if checkbox(ui, p, &mut check, "").clicked() {
+                if checkbox_touch(ui, p, &mut check, "").clicked() {
                     if check {
                         self.selected.insert(task.id.clone());
                     } else {
                         self.selected.remove(&task.id);
                     }
                 }
-                ui.add_space(2.0);
             }
 
             let (icon_bg, icon_fg) = theme::file_icon_tone(&task.file_name, p);
@@ -169,14 +171,16 @@ impl DownloaderApp {
                 icon_fg,
             );
 
-            let text_w = (ui.available_width() - 42.0).max(80.0);
+            // 右侧回收站按钮保留 44 宽 + 4 间距，其余全部给文件名与来源
+            let reserved = if task.in_trash { 0.0 } else { 48.0 };
+            let text_w = (ui.available_width() - reserved).max(72.0);
             ui.allocate_ui_with_layout(
-                egui::vec2(text_w, 42.0),
+                egui::vec2(text_w, 44.0),
                 egui::Layout::top_down(egui::Align::LEFT),
                 |ui| {
-                    ui.add_space(2.0);
+                    ui.add_space(4.0);
                     ui.add(
-                        egui::Label::new(theme::bold(text::TITLE, &task.file_name, p.on_surface))
+                        egui::Label::new(theme::bold(15.5, &task.file_name, p.on_surface))
                             .truncate(),
                     );
                     ui.add_space(2.0);
@@ -191,17 +195,17 @@ impl DownloaderApp {
                 },
             );
 
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !task.in_trash {
+            if !task.in_trash {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let id = task.id.clone();
-                    if icon_button(ui, p, "×", p.on_surface_variant)
+                    if trash_button(ui, p, 44.0)
                         .on_hover_text(self.t(Key::TrashTip))
                         .clicked()
                     {
                         self.trash(&id);
                     }
-                }
-            });
+                });
+            }
         });
     }
 
@@ -309,10 +313,10 @@ impl DownloaderApp {
 
     /// 第四行：按状态展示语义色调操作按钮
     fn card_actions(&mut self, ui: &mut egui::Ui, p: &Palette, task: &TaskSnapshot) {
-        let btn_h = if self.compact { 38.0 } else { 34.0 };
+        let btn_h = if self.compact { 44.0 } else { 34.0 };
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.spacing_mut().item_spacing.y = 8.0;
             let id = task.id.clone();
             if task.in_trash {
                 if tone_button(

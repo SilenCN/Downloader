@@ -229,23 +229,65 @@ pub(super) fn checkbox(
     checked: &mut bool,
     label: &str,
 ) -> egui::Response {
-    let font = theme::font(text::BODY);
+    checkbox_impl(ui, p, checked, label, false)
+}
+
+/// 触控友好的复选框：整体点击区域 44×44（Android 触控目标），方框 22px
+pub(super) fn checkbox_touch(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    checked: &mut bool,
+    label: &str,
+) -> egui::Response {
+    checkbox_impl(ui, p, checked, label, true)
+}
+
+fn checkbox_impl(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    checked: &mut bool,
+    label: &str,
+    touch: bool,
+) -> egui::Response {
+    let font = theme::font(if touch { 13.5 } else { text::BODY });
+    let box_size = if touch { 22.0 } else { 20.0 };
+    let base_height = if touch { 44.0 } else { 28.0 };
     let label_galley = if label.is_empty() {
         None
+    } else if touch {
+        // 触控复选框：长译文允许在可用宽度内换行，避免撑宽弹窗
+        let max_w = (ui.available_width() - base_height - 8.0).max(60.0);
+        Some(
+            ui.painter()
+                .layout(label.to_string(), font.clone(), p.on_surface, max_w),
+        )
     } else {
         Some(
             ui.painter()
                 .layout_no_wrap(label.to_string(), font.clone(), p.on_surface),
         )
     };
-    let box_size = 20.0;
-    let gap = if label_galley.is_some() { 8.0 } else { 0.0 };
+    let height = if touch {
+        label_galley
+            .as_ref()
+            .map(|g| (g.size().y + 14.0).max(base_height))
+            .unwrap_or(base_height)
+    } else {
+        base_height
+    };
     let label_w = label_galley.as_ref().map(|g| g.size().x).unwrap_or(0.0);
-    let height = 28.0;
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(box_size + gap + label_w + 4.0, height),
-        Sense::click(),
-    );
+    let (width, label_x) = if touch {
+        if label.is_empty() {
+            (height, 0.0)
+        } else {
+            (ui.available_width().max(base_height), base_height + 2.0)
+        }
+    } else {
+        let slot = box_size + 2.0;
+        let gap = if label_galley.is_some() { 8.0 } else { 0.0 };
+        (slot + gap + label_w + 2.0, slot + gap)
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), Sense::click());
     if response.clicked() {
         *checked = !*checked;
     }
@@ -257,13 +299,18 @@ pub(super) fn checkbox(
         .ctx()
         .animate_bool_with_time(response.id.with("check"), *checked, 0.12);
     let painter = ui.painter();
-    let center = egui::pos2(rect.left() + 2.0 + box_size * 0.5, rect.center().y);
+    let center_x = if touch {
+        rect.left() + height * 0.5
+    } else {
+        rect.left() + 2.0 + box_size * 0.5
+    };
+    let center = egui::pos2(center_x, rect.center().y);
 
     // 状态层
     if hover_t > 0.01 {
         painter.circle_filled(
             center,
-            box_size * 0.95,
+            box_size * (if touch { 1.05 } else { 0.95 }),
             theme::with_alpha(p.primary, (26.0 * hover_t) as u8),
         );
     }
@@ -276,7 +323,7 @@ pub(super) fn checkbox(
             box_rect.center(),
             Align2::CENTER_CENTER,
             "✓",
-            theme::bold_font(14.0),
+            theme::bold_font(box_size * 0.7),
             theme::with_alpha(p.on_primary, (255.0 * check_t.clamp(0.35, 1.0)) as u8),
         );
     } else {
@@ -293,11 +340,74 @@ pub(super) fn checkbox(
     if let Some(galley) = label_galley {
         painter.galley(
             egui::pos2(
-                rect.left() + 2.0 + box_size + gap,
+                rect.left() + label_x,
                 rect.center().y - galley.size().y * 0.5,
             ),
             galley,
             p.on_surface,
+        );
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// 触控友好的回收站按钮：自绘垃圾桶图标，44×44 点击区域
+pub(super) fn trash_button(ui: &mut egui::Ui, p: &Palette, size: f32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), Sense::click());
+    let hovered = response.hovered();
+    let pressed = response.is_pointer_button_down_on();
+    let hover_t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("hover"), hovered, 0.15);
+    let press_t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("press"), pressed, 0.07);
+    let painter = ui.painter();
+    if hover_t > 0.01 {
+        painter.circle_filled(
+            rect.center(),
+            size * 0.46,
+            theme::with_alpha(p.error, (26.0 * hover_t + 10.0 * press_t) as u8),
+        );
+    }
+    let col = if hovered {
+        p.error
+    } else {
+        p.on_surface_variant
+    };
+    let c = rect.center();
+    let k = size / 44.0;
+    let stroke = Stroke::new(1.9_f32 * k.max(0.9), col);
+    // 桶盖与提手
+    painter.line_segment(
+        [
+            c + egui::vec2(-8.0 * k, -6.5 * k),
+            c + egui::vec2(8.0 * k, -6.5 * k),
+        ],
+        stroke,
+    );
+    painter.line_segment(
+        [
+            c + egui::vec2(-3.0 * k, -9.0 * k),
+            c + egui::vec2(3.0 * k, -9.0 * k),
+        ],
+        stroke,
+    );
+    // 桶身
+    let body = egui::Rect::from_min_max(
+        c + egui::vec2(-5.5 * k, -4.0 * k),
+        c + egui::vec2(5.5 * k, 8.0 * k),
+    );
+    painter.rect_stroke(
+        body,
+        CornerRadius::same((2.5 * k) as u8),
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+    // 桶身竖线
+    for dx in [-2.2_f32, 2.2] {
+        painter.line_segment(
+            [c + egui::vec2(dx * k, -k), c + egui::vec2(dx * k, 5.0 * k)],
+            stroke,
         );
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -341,7 +451,7 @@ fn text_input_with(
             theme::with_alpha(p.outline_variant, 120),
         ))
         .corner_radius(radius)
-        .inner_margin(egui::Margin::symmetric(14, 9));
+        .inner_margin(egui::Margin::symmetric(14, 11));
     let inner_w = (outer_width - 28.0).max(24.0);
     let out = frame.show(ui, |ui| {
         ui.set_width(inner_w);

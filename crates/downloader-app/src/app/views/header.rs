@@ -7,7 +7,9 @@ use crate::theme::{self, text, Palette};
 
 use super::super::models::{Category, SettingsDialog};
 use super::super::DownloaderApp;
-use super::widgets::{filled_button, outlined_button, tonal_button, tone_button};
+use super::widgets::{
+    filled_button, icon_button_sized, outlined_button, tonal_button, tone_button,
+};
 
 impl DownloaderApp {
     /// 页面标题 + 副标题 + 右侧主操作
@@ -66,7 +68,7 @@ impl DownloaderApp {
     }
 
     /// 按当前分类生成更贴合语境的副标题
-    fn category_subtitle(&self) -> String {
+    pub(super) fn category_subtitle(&self) -> String {
         let (total, active, completed, _, _) = self.stats();
         match self.category {
             Category::All => self.tf(
@@ -161,13 +163,8 @@ impl DownloaderApp {
                             .text_color(p.on_surface),
                     );
                     if !self.search.is_empty() {
-                        let clear = ui
-                            .add(
-                                egui::Label::new(theme::bold(14.0, "×", p.on_surface_variant))
-                                    .sense(Sense::click()),
-                            )
-                            .on_hover_text(self.t(Key::ClearSearch))
-                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        let clear = icon_button_sized(ui, p, "×", p.on_surface_variant, 36.0)
+                            .on_hover_text(self.t(Key::ClearSearch));
                         if clear.clicked() {
                             self.search.clear();
                         }
@@ -191,7 +188,7 @@ impl DownloaderApp {
         if self.selected.is_empty() {
             return;
         }
-        ui.add_space(6.0);
+        let btn_h = if self.compact { 44.0 } else { 36.0 };
         let n = self.selected.len();
         let selected_text = self.tf(Key::SelectedCount, &[&n.to_string()]);
         ui.label(theme::bold(text::LABEL_MEDIUM, selected_text, p.primary));
@@ -201,7 +198,7 @@ impl DownloaderApp {
             self.t(Key::BtnPause),
             p.warning_container,
             p.on_warning_container,
-            36.0,
+            btn_h,
         )
         .clicked()
         {
@@ -216,7 +213,7 @@ impl DownloaderApp {
             self.t(Key::BtnResume),
             p.success_container,
             p.on_success_container,
-            36.0,
+            btn_h,
         )
         .clicked()
         {
@@ -232,7 +229,7 @@ impl DownloaderApp {
             self.t(Key::BatchTrash),
             p.error_container,
             p.on_error_container,
-            36.0,
+            btn_h,
         )
         .clicked()
         {
@@ -242,7 +239,7 @@ impl DownloaderApp {
             self.set_status(Key::StatusBatchTrash, &[&n]);
             self.selected.clear();
         }
-        if outlined_button(ui, p, self.t(Key::CancelSelection), 36.0).clicked() {
+        if outlined_button(ui, p, self.t(Key::CancelSelection), btn_h).clicked() {
             self.selected.clear();
         }
     }

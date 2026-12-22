@@ -9,7 +9,8 @@ use crate::theme::{self, shape, text, Palette};
 use super::super::models::SettingsDialog;
 use super::super::DownloaderApp;
 use super::widgets::{
-    checkbox, filled_button, icon_button, outlined_button, path_input, text_input, tonal_button,
+    checkbox, checkbox_touch, filled_button, icon_button_sized, outlined_button, path_input,
+    text_input, tonal_button,
 };
 
 impl DownloaderApp {
@@ -22,7 +23,7 @@ impl DownloaderApp {
         let lang = self.lang;
         let compact = self.compact;
         let dialog_w = if compact {
-            (ctx.screen_rect().width() - 24.0).clamp(300.0, 520.0)
+            (ctx.screen_rect().width() - 76.0).clamp(240.0, 520.0)
         } else {
             520.0
         };
@@ -39,11 +40,14 @@ impl DownloaderApp {
                 dialog_header(
                     ui,
                     p,
-                    "↓",
-                    i18n::t(lang, Key::DialogNewTitle),
-                    i18n::t(lang, Key::DialogNewSubtitle),
-                    i18n::t(lang, Key::Close),
+                    HeaderText {
+                        icon: "↓",
+                        title: i18n::t(lang, Key::DialogNewTitle),
+                        subtitle: i18n::t(lang, Key::DialogNewSubtitle),
+                        close_tip: i18n::t(lang, Key::Close),
+                    },
                     &mut close,
+                    compact,
                 );
                 ui.add_space(if compact { 12.0 } else { 18.0 });
                 if compact {
@@ -147,7 +151,7 @@ impl DownloaderApp {
 
         // 定时下载
         if compact {
-            checkbox(
+            checkbox_touch(
                 ui,
                 p,
                 &mut self.dialog.schedule_enabled,
@@ -268,12 +272,12 @@ impl DownloaderApp {
         let lang = self.lang;
         let compact = self.compact;
         let dialog_w = if compact {
-            (ctx.screen_rect().width() - 24.0).clamp(300.0, 560.0)
+            (ctx.screen_rect().width() - 76.0).clamp(240.0, 560.0)
         } else {
             560.0
         };
         let max_scroll_h = if compact {
-            (ctx.screen_rect().height() - 270.0).max(200.0)
+            (ctx.screen_rect().height() - 310.0).max(180.0)
         } else {
             (ctx.screen_rect().height() - 220.0).clamp(220.0, 600.0)
         };
@@ -289,15 +293,32 @@ impl DownloaderApp {
                 dialog_header(
                     ui,
                     p,
-                    "◆",
-                    i18n::t(lang, Key::DialogSettingsTitle),
-                    i18n::t(lang, Key::DialogSettingsSubtitle),
-                    i18n::t(lang, Key::Close),
+                    HeaderText {
+                        icon: "◆",
+                        title: i18n::t(lang, Key::DialogSettingsTitle),
+                        subtitle: i18n::t(lang, Key::DialogSettingsSubtitle),
+                        close_tip: i18n::t(lang, Key::Close),
+                    },
                     &mut close,
+                    compact,
                 );
                 ui.add_space(if compact { 10.0 } else { 16.0 });
+                if compact {
+                    // 非悬浮滚动条作为「下方还有内容」的可见提示
+                    let scroll = &mut ui.style_mut().spacing.scroll;
+                    scroll.floating = false;
+                    scroll.bar_width = 5.0;
+                    scroll.bar_inner_margin = 2.0;
+                    scroll.bar_outer_margin = 2.0;
+                }
                 egui::ScrollArea::vertical()
+                    .id_salt("settings_scroll")
                     .max_height(max_scroll_h)
+                    .scroll_bar_visibility(if compact {
+                        egui::scroll_area::ScrollBarVisibility::AlwaysVisible
+                    } else {
+                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
+                    })
                     .show(ui, |ui| settings_body(ui, p, lang, &mut dialog, compact));
                 ui.add_space(12.0);
                 settings_footer(ui, p, lang, &mut close, &mut save, &mut reset, compact);
@@ -334,45 +355,87 @@ impl DownloaderApp {
 
 // ============ 共享部件 ============
 
+struct HeaderText<'a> {
+    icon: &'a str,
+    title: &'a str,
+    subtitle: &'a str,
+    close_tip: &'a str,
+}
+
 fn dialog_header(
     ui: &mut egui::Ui,
     p: &Palette,
-    icon: &str,
-    title: &str,
-    subtitle: &str,
-    close_tip: &str,
+    h: HeaderText<'_>,
     close: &mut bool,
+    compact: bool,
 ) {
+    let HeaderText {
+        icon,
+        title,
+        subtitle,
+        close_tip,
+    } = h;
     ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
         let (tile, _) = ui.allocate_exact_size(egui::vec2(48.0, 48.0), Sense::hover());
         let painter = ui.painter();
         painter.rect_filled(tile, CornerRadius::same(shape::LG), p.primary_container);
-        painter.text(
-            tile.center(),
-            Align2::CENTER_CENTER,
-            icon,
-            theme::bold_font(22.0),
-            p.on_primary_container,
-        );
-        ui.add_space(4.0);
-        ui.vertical(|ui| {
-            ui.add_space(3.0);
-            ui.label(theme::bold(text::TITLE_LARGE, title, p.on_surface));
-            ui.add_space(1.0);
-            ui.label(theme::regular(
-                text::BODY_SMALL,
-                subtitle,
-                p.on_surface_variant,
-            ));
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if icon_button(ui, p, "×", p.on_surface_variant)
-                .on_hover_text(close_tip)
-                .clicked()
-            {
-                *close = true;
+        if icon == "◆" {
+            // 设置图标：三条带旋钮的滑杆（与移动端顶栏设置按钮同款）
+            let c = tile.center();
+            let half = 9.0;
+            for (dy, knob_x) in [(-6.0_f32, -4.0_f32), (0.0, 4.0), (6.0, -1.0)] {
+                let y = c.y + dy;
+                painter.line_segment(
+                    [egui::pos2(c.x - half, y), egui::pos2(c.x + half, y)],
+                    egui::Stroke::new(1.9_f32, p.on_primary_container),
+                );
+                let knob = egui::pos2(c.x + knob_x, y);
+                painter.circle_filled(knob, 2.9, p.primary_container);
+                painter.circle_stroke(
+                    knob,
+                    2.7,
+                    egui::Stroke::new(1.9_f32, p.on_primary_container),
+                );
             }
-        });
+        } else {
+            painter.text(
+                tile.center(),
+                Align2::CENTER_CENTER,
+                icon,
+                theme::bold_font(22.0),
+                p.on_primary_container,
+            );
+        }
+
+        // 先为右侧关闭按钮预留固定宽度，避免长译文撑宽弹窗
+        let close_w = if compact { 44.0 } else { 36.0 };
+        let avail = ui.available_width();
+        let text_w = (avail - close_w - 4.0).max(80.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(text_w, 0.0),
+            egui::Layout::top_down(egui::Align::LEFT),
+            |ui| {
+                ui.set_width(text_w);
+                ui.add_space(3.0);
+                ui.add(
+                    egui::Label::new(theme::bold(text::TITLE_LARGE, title, p.on_surface)).wrap(),
+                );
+                ui.add_space(1.0);
+                ui.add(
+                    egui::Label::new(theme::regular(
+                        text::BODY_SMALL,
+                        subtitle,
+                        p.on_surface_variant,
+                    ))
+                    .wrap(),
+                );
+            },
+        );
+        let resp = icon_button_sized(ui, p, "×", p.on_surface_variant, close_w);
+        if resp.on_hover_text(close_tip).clicked() {
+            *close = true;
+        }
     });
 }
 
@@ -471,12 +534,13 @@ fn settings_body(
             text_input(ui, p, limit_kb, "0", num_w);
             hint_text(ui, p, t(Key::HintSpeedLimit));
         });
+        let cb = if compact { checkbox_touch } else { checkbox };
         let mut checkboxes = |ui: &mut egui::Ui| {
-            checkbox(ui, p, &mut draft.sound_on_complete, t(Key::SoundOnComplete));
+            cb(ui, p, &mut draft.sound_on_complete, t(Key::SoundOnComplete));
             // Android 不支持开机自启动，隐藏该选项
             if !cfg!(target_os = "android") {
                 ui.add_space(2.0);
-                checkbox(ui, p, &mut draft.auto_start, t(Key::AutoStartSetting));
+                cb(ui, p, &mut draft.auto_start, t(Key::AutoStartSetting));
                 ui.label(theme::regular(
                     text::LABEL_SMALL,
                     t(Key::AutoStartHint),

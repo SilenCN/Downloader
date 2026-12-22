@@ -231,16 +231,17 @@ impl eframe::App for DownloaderApp {
 
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
 
-        // 窄窗口 / 手机：切换为紧凑单列布局（底部状态栏 + 顶栏 + 分类胶囊 + 悬浮按钮）
-        self.compact = ctx.screen_rect().width() < 720.0;
+        // 窄窗口 / 手机（含手机横屏）：切换为紧凑单列布局（底部状态栏 + 顶栏 + 分类胶囊 + 悬浮按钮）
+        let screen = ctx.screen_rect().size();
+        self.compact = screen.x < 720.0 || screen.y < 560.0;
 
         if self.compact {
             egui::TopBottomPanel::bottom("bottom_compact")
-                .exact_height(32.0)
+                .exact_height(36.0)
                 .frame(
                     egui::Frame::new()
                         .fill(palette.surface_container_low)
-                        .inner_margin(egui::Margin::symmetric(16, 5)),
+                        .inner_margin(egui::Margin::symmetric(16, 7)),
                 )
                 .show(ctx, |ui| self.render_compact_status_bar(ui, &palette));
 
