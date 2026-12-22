@@ -1,4 +1,4 @@
-//! 通用组件：色调按钮、状态胶囊、文件图标块、统计瓦片与速度卡。
+//! 通用组件：色调按钮、状态胶囊、文件图标块与速度卡。
 
 package com.silencn.downloader.ui
 
@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.silencn.downloader.data.formatSpeed
@@ -183,44 +182,6 @@ fun FileIconTile(fileName: String, modifier: Modifier = Modifier, size: Dp = 44.
             contentDescription = null,
             tint = visual.content,
             modifier = Modifier.size(size * 0.52f),
-        )
-    }
-}
-
-/** 统计瓦片：小标题 + 大号数值 */
-@Composable
-fun StatTile(
-    label: String,
-    value: String,
-    container: Color,
-    content: Color,
-    modifier: Modifier = Modifier,
-    height: Dp = 78.dp,
-    valueFontSize: TextUnit = 20.sp,
-    hPadding: Dp = 12.dp,
-) {
-    Column(
-        modifier = modifier
-            .height(height)
-            .clip(RoundedCornerShape(20.dp))
-            .background(container)
-            .padding(horizontal = hPadding, vertical = 10.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = content.copy(alpha = 0.82f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = value,
-            fontSize = valueFontSize,
-            fontWeight = FontWeight.Bold,
-            color = content,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

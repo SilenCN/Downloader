@@ -52,15 +52,17 @@ pub enum Key {
     StatusBatchPause,
     StatusBatchResume,
     StatusBatchTrash,
-    // ---- 统计卡片 ----
+    // ---- 统计（部分文案由 Android 端使用，保留键与多语言翻译） ----
     SelectAll,
+    #[allow(dead_code)]
     StatInProgress,
-    /// 统计卡片副标题（统计区已移至侧边栏，暂保留文案键与多语言翻译）
     #[allow(dead_code)]
     StatActiveTasks,
+    #[allow(dead_code)]
     StatCompleted,
     #[allow(dead_code)]
     StatAllDone,
+    #[allow(dead_code)]
     StatDownloaded,
     #[allow(dead_code)]
     StatCumulative,

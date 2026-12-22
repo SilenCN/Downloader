@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -209,7 +210,7 @@ class UiSmokeTest {
             composeRule.onNodeWithContentDescription("Menu").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithText(t.t("SpeedTitle")).assertIsDisplayed()
-            composeRule.onNodeWithText(t.t("StatDownloaded")).assertIsDisplayed()
+            composeRule.onAllNodesWithText(t.t("StatDownloaded")).assertCountEquals(0)
             saveScreenshot("drawer.png")
             // 点击抽屉中的当前分类关闭抽屉
             composeRule.onAllNodesWithText(t.t("CatAll")).onLast().performClick()

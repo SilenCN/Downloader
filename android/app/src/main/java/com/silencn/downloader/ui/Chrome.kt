@@ -5,7 +5,6 @@ package com.silencn.downloader.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.silencn.downloader.data.TaskState
 import com.silencn.downloader.data.TaskUi
-import com.silencn.downloader.data.formatBytes
 import com.silencn.downloader.i18n.Strings
 
 /** 顶栏：菜单按钮 + 当前分类标题 + 主题切换 + 设置 */
@@ -98,7 +96,7 @@ fun DownloaderTopBar(
     }
 }
 
-/** 覆盖式导航抽屉：品牌区 + 6 个分类（数量徽标）+ 统计信息 + 版本号 */
+/** 覆盖式导航抽屉：品牌区 + 6 个分类（数量徽标）+ 总下载速度 + 版本号 */
 @Composable
 fun DrawerContent(
     category: Category,
@@ -218,7 +216,7 @@ fun DrawerContent(
     }
 }
 
-/** 抽屉内的统计区：速度卡 + 三张统计瓦片（紧凑尺寸适配抽屉宽度） */
+/** 抽屉内的总下载速度卡（各分类计数已在导航项徽标中展示） */
 @Composable
 private fun DrawerStats(
     tasks: List<TaskUi>,
@@ -226,52 +224,13 @@ private fun DrawerStats(
     totalSpeed: Long,
     strings: Strings,
 ) {
-    val cs = MaterialTheme.colorScheme
     val downloading = tasks.count { !it.task.inTrash && it.task.state == TaskState.Downloading }
-    val downloadedBytes = tasks.sumOf { it.task.downloaded }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SpeedCard(
-            speedBps = totalSpeed,
-            downloading = downloading,
-            total = counts.total,
-            strings = strings,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            StatTile(
-                label = strings.t("StatInProgress"),
-                value = counts.active.toString(),
-                container = cs.secondaryContainer,
-                content = cs.onSecondaryContainer,
-                modifier = Modifier.weight(1f),
-                height = 64.dp,
-                valueFontSize = 17.sp,
-                hPadding = 8.dp,
-            )
-            StatTile(
-                label = strings.t("StatCompleted"),
-                value = counts.completed.toString(),
-                container = cs.tertiaryContainer,
-                content = cs.onTertiaryContainer,
-                modifier = Modifier.weight(1f),
-                height = 64.dp,
-                valueFontSize = 17.sp,
-                hPadding = 8.dp,
-            )
-            StatTile(
-                label = strings.t("StatDownloaded"),
-                value = formatBytes(downloadedBytes),
-                container = cs.primaryContainer,
-                content = cs.onPrimaryContainer,
-                modifier = Modifier.weight(1f),
-                height = 64.dp,
-                valueFontSize = 17.sp,
-                hPadding = 8.dp,
-            )
-        }
-    }
+    SpeedCard(
+        speedBps = totalSpeed,
+        downloading = downloading,
+        total = counts.total,
+        strings = strings,
+    )
 }
 
 /** 供状态栏 / 抽屉协调使用 */
