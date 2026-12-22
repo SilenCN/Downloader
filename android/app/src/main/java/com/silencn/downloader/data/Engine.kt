@@ -849,7 +849,7 @@ class DownloadEngine private constructor(context: Context) {
 
     companion object {
         const val SERVER_PORT = 16888
-        const val DEFAULT_UA = "Downloader/0.1.8 (Android)"
+        const val DEFAULT_UA = "Downloader/0.1.9 (Android)"
         private const val BUFFER_SIZE = 32 * 1024
 
         @Volatile
