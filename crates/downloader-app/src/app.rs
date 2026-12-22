@@ -62,6 +62,19 @@ pub struct DownloaderApp {
     sidebar_collapsed: bool,
     /// 是否为紧凑（手机 / 窄窗口）布局
     compact: bool,
+    /// 移动端导航抽屉是否打开
+    drawer_open: bool,
+    /// 系统栏安全区内边距（逻辑点，上 / 下 / 左 / 右）
+    safe_top: f32,
+    safe_bottom: f32,
+    safe_left: f32,
+    safe_right: f32,
+    /// 上次查询安全区时的屏幕尺寸
+    insets_screen: (f32, f32),
+    /// 安全区查询帧计数（定期刷新，覆盖旋转 / 系统栏显隐）
+    insets_tick: u32,
+    /// 已应用到系统栏图标颜色的主题
+    applied_dark_bars: Option<bool>,
 }
 
 impl DownloaderApp {
@@ -106,6 +119,14 @@ impl DownloaderApp {
             applied_lang: None,
             sidebar_collapsed: false,
             compact: false,
+            drawer_open: false,
+            safe_top: 0.0,
+            safe_bottom: 0.0,
+            safe_left: 0.0,
+            safe_right: 0.0,
+            insets_screen: (0.0, 0.0),
+            insets_tick: 0,
+            applied_dark_bars: None,
         }
     }
 
@@ -182,6 +203,34 @@ impl DownloaderApp {
         self.applied_lang = Some(self.lang);
     }
 
+    /// 刷新系统栏（状态栏 / 导航栏）安全区：屏幕尺寸变化时立即查询，否则定期查询。
+    /// 桌面平台恒为 0，不产生额外开销。
+    fn refresh_safe_insets(&mut self, ctx: &egui::Context) {
+        let size = ctx.screen_rect().size();
+        let size_changed = (size.x - self.insets_screen.0).abs() > 0.5
+            || (size.y - self.insets_screen.1).abs() > 0.5;
+        self.insets_tick = self.insets_tick.wrapping_add(1);
+        if !size_changed && (self.insets_tick & 0x0F) != 0 {
+            return;
+        }
+        self.insets_screen = (size.x, size.y);
+        let (top, bottom, left, right) = platform_insets_px();
+        let ppp = ctx.pixels_per_point().max(0.1);
+        self.safe_top = top / ppp;
+        self.safe_bottom = bottom / ppp;
+        self.safe_left = left / ppp;
+        self.safe_right = right / ppp;
+    }
+
+    /// 主题变化时同步 Android 系统栏（全面屏布局 + 状态栏图标明暗）
+    fn apply_system_bars(&mut self) {
+        if self.applied_dark_bars == Some(self.dark_mode) {
+            return;
+        }
+        self.applied_dark_bars = Some(self.dark_mode);
+        platform_apply_system_bars(self.dark_mode);
+    }
+
     /// 弹窗打开时绘制半透明遮罩，聚焦当前任务并支持点击空白处关闭
     fn render_modal_backdrop(&mut self, ctx: &egui::Context) {
         let modal_open = self.dialog.open
@@ -220,6 +269,7 @@ impl DownloaderApp {
 impl eframe::App for DownloaderApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.apply_pending_language(ctx);
+        self.apply_system_bars();
         self.drain_events();
         self.sample_speed();
         let palette = if self.dark_mode {
@@ -231,17 +281,29 @@ impl eframe::App for DownloaderApp {
 
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
 
-        // 窄窗口 / 手机（含手机横屏）：切换为紧凑单列布局（底部状态栏 + 顶栏 + 分类胶囊 + 悬浮按钮）
+        // 窄窗口 / 手机（含手机横屏）：切换为紧凑单列布局（顶栏 + 导航抽屉 + 悬浮按钮）
         let screen = ctx.screen_rect().size();
         self.compact = screen.x < 720.0 || screen.y < 560.0;
+        self.refresh_safe_insets(ctx);
+        let (st, sb, sl, sr) = (
+            self.safe_top,
+            self.safe_bottom,
+            self.safe_left,
+            self.safe_right,
+        );
 
         if self.compact {
             egui::TopBottomPanel::bottom("bottom_compact")
-                .exact_height(36.0)
+                .exact_height(36.0 + sb)
                 .frame(
                     egui::Frame::new()
                         .fill(palette.surface_container_low)
-                        .inner_margin(egui::Margin::symmetric(16, 7)),
+                        .inner_margin(egui::Margin {
+                            left: px(16.0 + sl),
+                            right: px(16.0 + sr),
+                            top: 7,
+                            bottom: px(7.0 + sb),
+                        }),
                 )
                 .show(ctx, |ui| self.render_compact_status_bar(ui, &palette));
 
@@ -249,29 +311,46 @@ impl eframe::App for DownloaderApp {
                 .frame(
                     egui::Frame::new()
                         .fill(palette.surface)
-                        .inner_margin(egui::Margin::symmetric(14, 8)),
+                        .inner_margin(egui::Margin {
+                            left: px(14.0 + sl),
+                            right: px(14.0 + sr),
+                            top: px(8.0 + st),
+                            bottom: 8,
+                        }),
                 )
                 .show(ctx, |ui| self.render_main_compact(ui, &palette));
 
             self.render_fab(ctx, &palette);
+            self.render_mobile_drawer(ctx, &palette);
         } else {
+            self.drawer_open = false;
             // 左侧导航栏（M3 Navigation Drawer / Rail）
             egui::SidePanel::left("sidebar")
                 .exact_width(if self.sidebar_collapsed { 76.0 } else { 232.0 })
                 .frame(
                     egui::Frame::new()
                         .fill(palette.surface_container_low)
-                        .inner_margin(egui::Margin::symmetric(12, 14)),
+                        .inner_margin(egui::Margin {
+                            left: 12,
+                            right: 12,
+                            top: px(14.0 + st),
+                            bottom: px(14.0 + sb),
+                        }),
                 )
                 .show(ctx, |ui| self.render_sidebar(ui, &palette));
 
             // 底部状态栏（M3 Bottom App Bar 风格）
             egui::TopBottomPanel::bottom("bottom")
-                .exact_height(40.0)
+                .exact_height(40.0 + sb)
                 .frame(
                     egui::Frame::new()
                         .fill(palette.surface_container_low)
-                        .inner_margin(egui::Margin::symmetric(18, 8)),
+                        .inner_margin(egui::Margin {
+                            left: px(18.0 + sl),
+                            right: px(18.0 + sr),
+                            top: 8,
+                            bottom: px(8.0 + sb),
+                        }),
                 )
                 .show(ctx, |ui| self.render_status_bar(ui, &palette));
 
@@ -280,7 +359,12 @@ impl eframe::App for DownloaderApp {
                 .frame(
                     egui::Frame::new()
                         .fill(palette.surface)
-                        .inner_margin(egui::Margin::symmetric(24, 18)),
+                        .inner_margin(egui::Margin {
+                            left: px(24.0 + sl),
+                            right: px(24.0 + sr),
+                            top: px(18.0 + st),
+                            bottom: 18,
+                        }),
                 )
                 .show(ctx, |ui| self.render_main(ui, &palette));
         }
@@ -290,3 +374,28 @@ impl eframe::App for DownloaderApp {
         self.render_settings_dialog(ctx, &palette);
     }
 }
+
+/// f32 逻辑点转 egui `Margin` 使用的 i8
+pub(crate) fn px(v: f32) -> i8 {
+    v.round().clamp(0.0, 127.0) as i8
+}
+
+/// 系统栏安全区（物理像素）：Android 通过 JNI 查询，其余平台恒为 0
+#[cfg(target_os = "android")]
+fn platform_insets_px() -> (f32, f32, f32, f32) {
+    crate::android::insets_px()
+}
+
+#[cfg(not(target_os = "android"))]
+fn platform_insets_px() -> (f32, f32, f32, f32) {
+    (0.0, 0.0, 0.0, 0.0)
+}
+
+/// 同步系统栏样式：Android 通过 JNI 设置，其余平台无操作
+#[cfg(target_os = "android")]
+fn platform_apply_system_bars(dark: bool) {
+    crate::android::apply_system_bars(dark);
+}
+
+#[cfg(not(target_os = "android"))]
+fn platform_apply_system_bars(_dark: bool) {}

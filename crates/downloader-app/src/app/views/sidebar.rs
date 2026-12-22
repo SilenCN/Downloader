@@ -1,13 +1,14 @@
 //! 左侧导航栏（M3 Navigation Drawer / Rail）：品牌区、分类条目、底部折叠与版本。
+//! 移动端复用同一套分类导航，以覆盖式抽屉（Modal Navigation Drawer）呈现。
 
 use downloader_core::domain::TaskState;
-use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Sense};
+use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Margin, Sense};
 
 use crate::i18n::Key;
 use crate::theme::{self, text, Palette};
 
 use super::super::models::Category;
-use super::super::DownloaderApp;
+use super::super::{px, DownloaderApp};
 use super::widgets::icon_button;
 
 impl DownloaderApp {
@@ -15,7 +16,7 @@ impl DownloaderApp {
         ui.add_space(2.0);
         self.render_brand(ui, p);
         ui.add_space(20.0);
-        self.render_category_nav(ui, p);
+        let _ = self.render_category_nav(ui, p);
 
         // 底部：版本号 + 折叠按钮
         let remaining = ui.available_height() - 34.0;
@@ -48,6 +49,92 @@ impl DownloaderApp {
                 }
             });
         }
+    }
+
+    /// 移动端覆盖式导航抽屉：半透明遮罩 + 从左滑入的面板，复用桌面侧边栏的分类导航
+    pub(crate) fn render_mobile_drawer(&mut self, ctx: &egui::Context, p: &Palette) {
+        let modal_open = self.dialog.open
+            || self
+                .settings_dialog
+                .as_ref()
+                .map(|d| d.open)
+                .unwrap_or(false);
+        if modal_open {
+            self.drawer_open = false;
+            return;
+        }
+        let slide = ctx.animate_bool_with_time(
+            egui::Id::new("mobile_drawer_slide"),
+            self.drawer_open,
+            0.18,
+        );
+        if !self.drawer_open && slide <= 0.01 {
+            return;
+        }
+        let screen = ctx.screen_rect();
+        let width = (screen.width() * 0.80).clamp(264.0, 300.0);
+
+        // 遮罩：点击关闭抽屉
+        let scrim = egui::Area::new(egui::Id::new("mobile_drawer_scrim"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (rect, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
+                let base = if self.dark_mode { 150.0 } else { 80.0 };
+                ui.painter().rect_filled(
+                    rect,
+                    0.0,
+                    Color32::from_black_alpha((base * slide) as u8),
+                );
+                resp
+            })
+            .inner;
+        if scrim.clicked() {
+            self.drawer_open = false;
+        }
+
+        let (st, sb, sl) = (self.safe_top, self.safe_bottom, self.safe_left);
+        let left = screen.left() - (1.0 - slide) * width;
+        let margin = Margin {
+            left: px(12.0 + sl),
+            right: 12,
+            top: px(14.0 + st),
+            bottom: px(14.0 + sb),
+        };
+        let content_w = (width - margin.left as f32 - margin.right as f32).max(160.0);
+        let content_h = (screen.height() - st - sb - 28.0).max(120.0);
+        egui::Area::new(egui::Id::new("mobile_drawer"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(egui::pos2(left, screen.top()))
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(p.surface_container_low)
+                    .corner_radius(CornerRadius {
+                        nw: 0,
+                        ne: 16,
+                        sw: 0,
+                        se: 16,
+                    })
+                    .inner_margin(margin)
+                    .show(ui, |ui| {
+                        ui.set_width(content_w);
+                        ui.set_min_height(content_h);
+                        self.render_brand(ui, p);
+                        ui.add_space(18.0);
+                        if self.render_category_nav(ui, p) {
+                            self.drawer_open = false;
+                        }
+                        let remaining = ui.available_height() - 26.0;
+                        if remaining > 0.0 {
+                            ui.add_space(remaining);
+                        }
+                        ui.label(theme::bold(
+                            text::LABEL_SMALL,
+                            format!("v{}", env!("CARGO_PKG_VERSION")),
+                            p.on_surface_variant,
+                        ));
+                    });
+            });
     }
 
     /// 品牌区：渐变感品牌块 + 名称 + 副标题
@@ -125,7 +212,8 @@ impl DownloaderApp {
         );
     }
 
-    fn render_category_nav(&mut self, ui: &mut egui::Ui, p: &Palette) {
+    /// 绘制分类导航；返回本次是否切换了分类
+    fn render_category_nav(&mut self, ui: &mut egui::Ui, p: &Palette) -> bool {
         let (total, active, completed, _, _) = self.stats();
         let trash_count = self.tasks.values().filter(|t| t.in_trash).count();
         let paused_count = self
@@ -148,13 +236,16 @@ impl DownloaderApp {
             (Category::Trash, trash_count),
         ];
 
+        let mut changed = false;
         for (cat, count) in categories {
             if self.render_nav_item(ui, p, cat, count) {
+                changed |= self.category != cat;
                 self.category = cat;
                 self.selected.clear();
             }
             ui.add_space(4.0);
         }
+        changed
     }
 
     /// 自绘导航条目：胶囊选中指示器（M3 Navigation Drawer 风格）

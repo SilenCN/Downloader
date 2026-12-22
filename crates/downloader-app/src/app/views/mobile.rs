@@ -1,9 +1,8 @@
-//! 手机 / 窄窗口紧凑布局：顶栏、分类胶囊、单列内容流、悬浮新建按钮与紧凑状态栏。
+//! 手机 / 窄窗口紧凑布局：顶栏、导航抽屉、单列内容流、悬浮新建按钮与紧凑状态栏。
 //!
 //! 当窗口宽度小于 720pt 或高度小于 560pt（手机横屏）时启用，桌面窄窗口同样适用。
 //! 触控尺寸统一按 Android 48dp 设计（主要控件 44–48pt）。
 
-use downloader_core::domain::TaskState;
 use eframe::egui::{self, Align2, Color32, CornerRadius, Sense, Stroke};
 
 use crate::i18n::Key;
@@ -14,12 +13,10 @@ use super::super::DownloaderApp;
 use super::widgets::{filled_button, icon_button_sized, tone_button};
 
 impl DownloaderApp {
-    /// 紧凑主界面：固定顶栏 + 自动换行分类胶囊 + 可滚动内容流
+    /// 紧凑主界面：固定顶栏 + 可滚动内容流
     pub(crate) fn render_main_compact(&mut self, ui: &mut egui::Ui, p: &Palette) {
         self.render_mobile_top_bar(ui, p);
-        ui.add_space(8.0);
-        self.render_category_chips(ui, p);
-        ui.add_space(8.0);
+        ui.add_space(4.0);
 
         egui::ScrollArea::vertical()
             .id_salt("mobile_main_scroll")
@@ -72,12 +69,14 @@ impl DownloaderApp {
             });
     }
 
-    /// 紧凑顶栏：品牌图标 + 当前分类标题 + 主题 / 设置图标按钮
+    /// 紧凑顶栏：导航抽屉按钮 + 当前分类标题 + 主题 / 设置图标按钮
     fn render_mobile_top_bar(&mut self, ui: &mut egui::Ui, p: &Palette) {
         ui.horizontal(|ui| {
             ui.set_min_height(48.0);
-            ui.spacing_mut().item_spacing.x = 8.0;
-            self.brand_tile(ui, p, 32.0);
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if self.nav_menu_button(ui, p, 46.0).clicked() {
+                self.drawer_open = true;
+            }
             // 标题区域为右侧按钮预留宽度（窄屏两个 46pt 图标；宽屏另加顶栏「新建」按钮）
             let new_btn_w = if ui.ctx().screen_rect().width() >= 600.0 {
                 ui.painter()
@@ -136,8 +135,45 @@ impl DownloaderApp {
         });
     }
 
+    /// 顶栏导航抽屉按钮：三条横线（M3 Navigation Menu 图标）
+    fn nav_menu_button(&self, ui: &mut egui::Ui, p: &Palette, size: f32) -> egui::Response {
+        self.glyph_button(ui, p, size, |painter, c, col| {
+            for dy in [-5.5_f32, 0.0, 5.5] {
+                let y = c.y + dy;
+                painter.line_segment(
+                    [egui::pos2(c.x - 9.0, y), egui::pos2(c.x + 9.0, y)],
+                    Stroke::new(2.0_f32, col),
+                );
+            }
+        })
+    }
+
     /// 自绘设置图标按钮（三条带滑块的横线，避免使用生硬的几何符号）
     fn sliders_button(&self, ui: &mut egui::Ui, p: &Palette, size: f32) -> egui::Response {
+        let surface = p.surface;
+        self.glyph_button(ui, p, size, move |painter, c, col| {
+            let half = 9.0;
+            for (dy, knob_x) in [(-6.0_f32, -4.0_f32), (0.0, 4.0), (6.0, -1.0)] {
+                let y = c.y + dy;
+                painter.line_segment(
+                    [egui::pos2(c.x - half, y), egui::pos2(c.x + half, y)],
+                    Stroke::new(1.9_f32, col),
+                );
+                let knob = egui::pos2(c.x + knob_x, y);
+                painter.circle_filled(knob, 2.8, surface);
+                painter.circle_stroke(knob, 2.6, Stroke::new(1.9_f32, col));
+            }
+        })
+    }
+
+    /// 统一的图标绘制按钮：圆形状态层 + 悬停 / 按下反馈，`draw` 负责画字形
+    fn glyph_button(
+        &self,
+        ui: &mut egui::Ui,
+        p: &Palette,
+        size: f32,
+        draw: impl FnOnce(&egui::Painter, egui::Pos2, Color32),
+    ) -> egui::Response {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), Sense::click());
         let hover_t =
             ui.ctx()
@@ -148,7 +184,7 @@ impl DownloaderApp {
             0.07,
         );
         let painter = ui.painter();
-        if hover_t > 0.01 {
+        if hover_t > 0.01 || press_t > 0.01 {
             painter.circle_filled(
                 rect.center(),
                 size * 0.46,
@@ -160,138 +196,8 @@ impl DownloaderApp {
         } else {
             p.on_surface_variant
         };
-        let c = rect.center();
-        let half = 9.0;
-        for (dy, knob_x) in [(-6.0_f32, -4.0_f32), (0.0, 4.0), (6.0, -1.0)] {
-            let y = c.y + dy;
-            painter.line_segment(
-                [egui::pos2(c.x - half, y), egui::pos2(c.x + half, y)],
-                Stroke::new(1.9_f32, col),
-            );
-            let knob = egui::pos2(c.x + knob_x, y);
-            painter.circle_filled(knob, 2.8, p.surface);
-            painter.circle_stroke(knob, 2.6, Stroke::new(1.9_f32, col));
-        }
+        draw(painter, rect.center(), col);
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
-    }
-
-    /// 分类筛选胶囊：自动换行显示全部 6 个分类，避免横向滚动裁切
-    fn render_category_chips(&mut self, ui: &mut egui::Ui, p: &Palette) {
-        let (total, active, completed, _, _) = self.stats();
-        let trash_count = self.tasks.values().filter(|t| t.in_trash).count();
-        let paused_count = self
-            .tasks
-            .values()
-            .filter(|t| !t.in_trash && t.state == TaskState::Paused)
-            .count();
-        let failed_count = self
-            .tasks
-            .values()
-            .filter(|t| !t.in_trash && matches!(t.state, TaskState::Failed | TaskState::Cancelled))
-            .count();
-
-        let categories: [(Category, usize); 6] = [
-            (Category::All, total),
-            (Category::Downloading, active),
-            (Category::Completed, completed),
-            (Category::Paused, paused_count),
-            (Category::Failed, failed_count),
-            (Category::Trash, trash_count),
-        ];
-
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-            for (cat, count) in categories {
-                if self.render_category_chip(ui, p, cat, count) {
-                    self.category = cat;
-                    self.selected.clear();
-                }
-            }
-        });
-    }
-
-    /// 自绘分类胶囊：图标 + 名称 + 数量（44pt 触控高度）
-    fn render_category_chip(
-        &self,
-        ui: &mut egui::Ui,
-        p: &Palette,
-        cat: Category,
-        count: usize,
-    ) -> bool {
-        let selected = self.category == cat;
-        let label_font = if selected {
-            theme::bold_font(13.0)
-        } else {
-            theme::font(13.0)
-        };
-        let white = Color32::WHITE;
-        let icon_galley =
-            ui.painter()
-                .layout_no_wrap(cat.icon().to_string(), theme::font(13.5), white);
-        let label_galley =
-            ui.painter()
-                .layout_no_wrap(self.category_label(cat).to_string(), label_font, white);
-        let count_galley =
-            ui.painter()
-                .layout_no_wrap(count.to_string(), theme::bold_font(11.5), white);
-        let h = 44.0;
-        let pad = 13.0;
-        let gap = 6.0;
-        let w = pad
-            + icon_galley.size().x
-            + gap
-            + label_galley.size().x
-            + 6.0
-            + count_galley.size().x
-            + pad;
-        let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), Sense::click());
-        let hover_t = ui.ctx().animate_bool_with_time(
-            response.id.with("hover"),
-            response.hovered() && !selected,
-            0.15,
-        );
-        let press_t = ui.ctx().animate_bool_with_time(
-            response.id.with("press"),
-            response.is_pointer_button_down_on(),
-            0.07,
-        );
-        let painter = ui.painter();
-        let bg = if selected {
-            theme::mix(
-                p.secondary_container,
-                p.on_secondary_container,
-                0.05 * press_t,
-            )
-        } else {
-            theme::mix(
-                p.surface_container_high,
-                p.on_surface,
-                0.06 * hover_t + 0.06 * press_t,
-            )
-        };
-        let fg = if selected {
-            p.on_secondary_container
-        } else {
-            p.on_surface_variant
-        };
-        painter.rect_filled(rect, CornerRadius::same(14), bg);
-        let cy = rect.center().y;
-        let mut x = rect.left() + pad;
-        let icon_y = cy - icon_galley.size().y * 0.5;
-        painter.galley(egui::pos2(x, icon_y), icon_galley.clone(), fg);
-        x += icon_galley.size().x + gap;
-        let label_y = cy - label_galley.size().y * 0.5;
-        painter.galley(egui::pos2(x, label_y), label_galley.clone(), fg);
-        x += label_galley.size().x + 6.0;
-        let count_y = cy - count_galley.size().y * 0.5;
-        painter.galley(
-            egui::pos2(x, count_y),
-            count_galley,
-            theme::with_alpha(fg, if selected { 220 } else { 165 }),
-        );
-        response
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .clicked()
     }
 
     /// 紧凑统计区：全宽速度卡 + 一行三张等宽统计瓦片（不再横向滚动裁切）
@@ -455,6 +361,7 @@ impl DownloaderApp {
             && self.search.is_empty()
             && self.filtered_tasks().is_empty();
         if modal_open
+            || self.drawer_open
             || empty_home
             || !self.selected.is_empty()
             || ctx.screen_rect().width() >= 600.0
@@ -463,7 +370,10 @@ impl DownloaderApp {
         }
         let resp = egui::Area::new(egui::Id::new("new_task_fab"))
             .order(egui::Order::Foreground)
-            .anchor(Align2::RIGHT_BOTTOM, [-16.0, -52.0])
+            .anchor(
+                Align2::RIGHT_BOTTOM,
+                [-16.0 - self.safe_right, -52.0 - self.safe_bottom],
+            )
             .show(ctx, |ui| {
                 let size = 58.0;
                 let (rect, response) =
