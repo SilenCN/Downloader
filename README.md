@@ -183,7 +183,11 @@ Downloader/
 │   ├── scripts/gen_i18n.py       # 从 Rust 语言文件生成 i18n.json
 │   ├── android.keystore          # 发布用项目自签名密钥（口令公开，供 CI 复现构建）
 │   └── gradlew                   # Gradle 8.9 Wrapper
-├── .github/workflows/release.yml # 6 平台桌面构建 + Android APK（Gradle）+ 浏览器扩展
+├── packaging/                    # 桌面安装程序打包资源
+│   ├── windows/installer.nsi     # NSIS 安装向导脚本（单文件 .exe）
+│   ├── windows/icon.ico          # 安装器与快捷方式图标
+│   └── macos/package.sh          # 生成 .app / .dmg / .pkg
+├── .github/workflows/release.yml # 6 平台桌面构建 + Windows/macOS 安装包 + Android APK + 浏览器扩展
 └── README.md
 ```
 
@@ -249,17 +253,41 @@ cd android
 | Windows | x86_64 | `x86_64-pc-windows-msvc` | windows-latest |
 | Windows | ARM64 | `aarch64-pc-windows-msvc` | windows-latest (交叉编译) |
 | macOS | x86_64 (Intel) | `x86_64-apple-darwin` | macos-15-intel |
-| macOS | ARM64 (Apple Silicon) | `aarch64-apple-darwin` | macos-15 |
+| macOS | ARM64 (Apple Silicon) | `aarch64-apple-darwin` | macos-15-intel (交叉编译) |
 | Linux | x86_64 | `x86_64-unknown-linux-gnu` | ubuntu-22.04 |
 | Linux | ARM64 | `aarch64-unknown-linux-gnu` | ubuntu-24.04-arm |
 | Android | 通用（Kotlin/JVM） | `downloader-android.apk`（原生 Kotlin + Compose，Gradle 构建） | ubuntu-latest (JDK 17 + Android SDK 35) |
 
 每个目标产出：
 
+- **Windows 安装包**：`Downloader-Setup-<版本>-<x86_64|arm64>.exe`（NSIS 安装向导，默认安装到 `%LOCALAPPDATA%\Programs\Downloader`，可选桌面快捷方式与安装完成后启动，支持从「设置 → 应用」或开始菜单卸载；无需管理员权限）
+- **macOS 安装包**：`Downloader-<版本>-<intel|arm64>.dmg`（打开后将 `Downloader.app` 拖入 Applications）与 `Downloader-<版本>-<intel|arm64>.pkg`（双击安装到 `/Applications`）
 - **归档包**（可直接解压运行，内含 `downloader-app` 可执行文件、`README.md` 与两套浏览器扩展目录）：Windows 为 `.zip`，macOS / Linux 为 `.tar.gz`
 - **独立可执行文件**：`downloader-<target>`（Windows 为 `.exe`），方便脚本直接下载使用
 - **浏览器扩展包**：`downloader-extension-chromium-v*.zip`、`downloader-extension-firefox-v*.zip`（随 Linux x86_64 任务上传）
 - **Android 安装包**：`downloader-android.apk`（通用包，无 ABI 限制，使用仓库内项目自签名密钥签名）
+
+### 桌面安装程序说明
+
+- **Windows**：双击 `Downloader-Setup-*.exe` 按向导安装，可选安装目录、桌面快捷方式与安装后启动；卸载程序会清理开始菜单、桌面快捷方式与安装目录。安装包内置 Chromium / Firefox 两套浏览器扩展，位于安装目录的 `extensions/` 下。
+- **macOS**：App 已做 ad-hoc 签名，但项目没有 Apple Developer 证书，从浏览器下载后首次打开可能触发 Gatekeeper 提示。若提示「无法打开 / 无法验证开发者」，可在「系统设置 → 隐私与安全性」点击「仍要打开」，或执行：
+  ```bash
+  sudo xattr -rd com.apple.quarantine /Applications/Downloader.app
+  ```
+  请按芯片选择 `intel` 或 `arm64` 版本；不确定时可在「关于本机」查看芯片类型。
+- 安装包浏览器扩展位于 macOS 的 `Downloader.app/Contents/Resources/` 下，可按「浏览器扩展安装」章节载入。
+
+本地构建安装程序（Windows 需 NSIS 3，macOS 需 Xcode 命令行工具）：
+
+```bash
+# Windows（PowerShell，先 cargo build --release -p downloader-desktop --target x86_64-pc-windows-msvc）
+# dist/ 需包含 Downloader.exe（由 target/.../downloader-app.exe 复制）、icon.ico、README.md
+# 以及 chrome-extension/、firefox-extension/ 两个目录
+makensis /DVERSION=0.1.10 /DARCH=x86_64 /DDIST=dist /DOUTFILE="$PWD/Downloader-Setup-0.1.10-x86_64.exe" packaging/windows/installer.nsi
+
+# macOS
+packaging/macos/package.sh aarch64-apple-darwin 0.1.10 target/aarch64-apple-darwin/release/downloader-app
+```
 
 本地交叉编译示例：
 

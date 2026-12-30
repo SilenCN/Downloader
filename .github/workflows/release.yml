@@ -1,7 +1,7 @@
 name: Release Build
 
 # 跨平台构建：Windows / macOS / Linux × x86_64 / ARM64 以及 Android APK
-# 推送 tag（如 v0.1.0）或手动触发时，构建 6 个桌面目标与 Android 安装包并上传到 Release。
+# 推送 tag（如 v0.1.0）或手动触发时，构建 6 个桌面目标、Windows/macOS 安装程序与 Android APK 并上传到 Release。
 
 on:
   push:
@@ -27,12 +27,14 @@ jobs:
             bin: downloader-app
             ext: ''
             archive: tar.gz
+            installer: none
           # Linux ARM64（GitHub 官方 ARM runner）
           - name: Linux ARM64
             os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             bin: downloader-app
             archive: tar.gz
+            installer: none
           # macOS Intel（GitHub 托管的 Intel runner）
           - name: macOS x86_64
             os: macos-15-intel
@@ -40,6 +42,7 @@ jobs:
             bin: downloader-app
             ext: ''
             archive: tar.gz
+            installer: macos
           # macOS Apple Silicon（在 Intel runner 上交叉编译 aarch64-apple-darwin，
           # 避免 ARM64 runner 池排队超时）
           - name: macOS ARM64
@@ -48,6 +51,7 @@ jobs:
             bin: downloader-app
             ext: ''
             archive: tar.gz
+            installer: macos
           # Windows x86_64
           - name: Windows x86_64
             os: windows-latest
@@ -55,6 +59,8 @@ jobs:
             bin: downloader-app.exe
             ext: .exe
             archive: zip
+            installer: windows
+            arch_label: x86_64
           # Windows ARM64（x64 runner 上交叉编译）
           - name: Windows ARM64
             os: windows-latest
@@ -62,6 +68,8 @@ jobs:
             bin: downloader-app.exe
             ext: .exe
             archive: zip
+            installer: windows
+            arch_label: arm64
 
     steps:
       - uses: actions/checkout@v4
@@ -96,6 +104,16 @@ jobs:
       - name: 构建发布版
         run: cargo build --release -p downloader-desktop --target ${{ matrix.target }}
 
+      - name: 读取发布版本号
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            VER="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')"
+          fi
+          echo "PKG_VERSION=$VER" >> "$GITHUB_ENV"
+          echo "Release version: $VER"
+
       - name: 打包产物
         shell: bash
         run: |
@@ -115,14 +133,52 @@ jobs:
             tar -czf "downloader-${{ matrix.target }}.tar.gz" -C dist .
           fi
 
+      - name: 构建 Windows 安装包 (NSIS)
+        if: matrix.installer == 'windows'
+        shell: pwsh
+        run: |
+          cp "dist/downloader-app.exe" "dist/Downloader.exe"
+          cp "packaging/windows/icon.ico" "dist/icon.ico"
+          $nsis = Get-Command makensis -ErrorAction SilentlyContinue
+          if (-not $nsis) {
+            $candidates = @("C:\Program Files (x86)\NSIS\makensis.exe", "C:\Program Files\NSIS\makensis.exe")
+            $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $found) {
+              choco install nsis -y --no-progress
+              $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            }
+            if (-not $found) { throw "makensis not found" }
+            $nsisPath = $found
+          } else {
+            $nsisPath = $nsis.Source
+          }
+          $root = (Get-Location).Path
+          $dist = Join-Path $root "dist"
+          $script = Join-Path $root "packaging/windows/installer.nsi"
+          $out = Join-Path $root "Downloader-Setup-$env:PKG_VERSION-${{ matrix.arch_label }}.exe"
+          & $nsisPath "/DVERSION=$env:PKG_VERSION" "/DARCH=${{ matrix.arch_label }}" "/DDIST=$dist" "/DOUTFILE=$out" $script
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem "Downloader-Setup-*.exe" | Select-Object Name, Length
+
+      - name: 构建 macOS 安装包 (.app / .dmg / .pkg)
+        if: matrix.installer == 'macos'
+        shell: bash
+        run: |
+          chmod +x packaging/macos/package.sh
+          packaging/macos/package.sh "${{ matrix.target }}" "$PKG_VERSION" "dist/downloader-app"
+
       # 同时产出可直接运行的裸二进制（Release 页面可单独下载后直接执行）
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
           name: downloader-${{ matrix.target }}
+          if-no-files-found: ignore
           path: |
             downloader-${{ matrix.target }}.${{ matrix.archive }}
             downloader-${{ matrix.target }}${{ matrix.ext }}
+            Downloader-Setup-*.exe
+            Downloader-*.dmg
+            Downloader-*.pkg
 
   android:
     name: Android APK
