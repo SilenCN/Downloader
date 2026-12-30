@@ -1,6 +1,6 @@
 ; Downloader Windows installer (NSIS, per-user, no elevation required)
 ; Build:
-;   makensis /DVERSION=0.1.10 /DARCH=x86_64 /DDIST=dist /DOUTFILE="$PWD/Downloader-Setup-0.1.10-x86_64.exe" packaging/windows/installer.nsi
+;   makensis /DVERSION=0.1.11 /DARCH=x86_64 /DDIST=dist /DOUTFILE="$PWD/Downloader-Setup-0.1.11-x86_64.exe" packaging/windows/installer.nsi
 
 Unicode true
 
@@ -8,7 +8,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.1.10"
+  !define VERSION "0.1.11"
 !endif
 !ifndef ARCH
   !define ARCH "x86_64"

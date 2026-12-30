@@ -283,10 +283,10 @@ cd android
 # Windows（PowerShell，先 cargo build --release -p downloader-desktop --target x86_64-pc-windows-msvc）
 # dist/ 需包含 Downloader.exe（由 target/.../downloader-app.exe 复制）、icon.ico、README.md
 # 以及 chrome-extension/、firefox-extension/ 两个目录
-makensis /DVERSION=0.1.10 /DARCH=x86_64 /DDIST=dist /DOUTFILE="$PWD/Downloader-Setup-0.1.10-x86_64.exe" packaging/windows/installer.nsi
+makensis /DVERSION=0.1.11 /DARCH=x86_64 /DDIST=dist /DOUTFILE="$PWD/Downloader-Setup-0.1.11-x86_64.exe" packaging/windows/installer.nsi
 
 # macOS
-packaging/macos/package.sh aarch64-apple-darwin 0.1.10 target/aarch64-apple-darwin/release/downloader-app
+packaging/macos/package.sh aarch64-apple-darwin 0.1.11 target/aarch64-apple-darwin/release/downloader-app
 ```
 
 本地交叉编译示例：
